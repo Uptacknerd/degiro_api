@@ -54,6 +54,12 @@ second factor.
     - past 
     - future (incoming)
 
+# Cash in / out
+- Get the history of cash in and cash out
+
+# buy / sell assets
+- Get the history of the transactions on assets (buy, sell)
+
 # CLI session reuse
 
 - [x] Query commands (`account`, `portfolio`, `cash`, `movements`) restore the
