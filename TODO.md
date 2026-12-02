@@ -50,21 +50,25 @@ second factor.
       forms.
 
 # Dividends
-- Get the dividend events (date, amount, feed, taxes)
-    - past 
-    - future (incoming)
+- [x] Get the dividend events (date, amount, fees, taxes) via
+      `DegiroClient.get_dividends()` — filters `v4/transactions` for
+      type ids 100, 107, 114.
+- [ ] Future (incoming) dividends — no endpoint found yet.
 
 # Cash in / out
-- Get the history of cash in and cash out
+- [x] Get the history of cash in and cash out via
+      `DegiroClient.get_cash_flows()` — filters `v6/accountoverview`
+      for `CASH_TRANSACTION` movements with a non-None `change`.
 
-# buy / sell assets
-- Get the history of the transactions on assets (buy, sell)
+# Buy / sell assets
+- [x] Get the history of buy/sell transactions via
+      `DegiroClient.get_trades()` — filters `v4/transactions` for
+      `transactionTypeId == 0`.
 
 # CLI session reuse
 
-- [x] Query commands (`account`, `portfolio`, `cash`, `movements`) restore the
-      keyring session via `restore_session()` and skip the password prompt when
-      one is stored.
+- [x] All CLI query commands restore the keyring session via
+      `restore_session()` and skip the password prompt when one is stored.
 - [x] No stored session → error telling the user to run `degiro login` first
       (nonzero exit).
 - [x] Stored session expired (`SessionExpiredError` on the query) → fail with
@@ -75,8 +79,11 @@ second factor.
 
 # Completed
 - Split `DegiroClient` endpoint groups into documented mixins.
-- Added the read-only `degiro` terminal client for login, account, portfolio,
-  cash balance, and cash movement queries.
+- Added the read-only `degiro` terminal client for login, account/config,
+  portfolio values/positions, product lookups, transactions/trades/dividends,
+  cash balances/movements/flows, and logout.
+- Exposed the implemented API's portfolio, product, cash-flow, transaction,
+  trade, and dividend queries as MCP tools.
 
 
 

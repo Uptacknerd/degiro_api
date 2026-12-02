@@ -27,6 +27,8 @@ from degiro_api.models import (
     PortfolioValuePoint,
     Position,
     ProductInfo,
+    Transaction,
+    TransactionType,
 )
 from conftest import json_response, make_session
 
@@ -680,6 +682,98 @@ class TestGetCashMovements:
         assert await client.get_cash_movements() == []
 
 
+class TestGetCashFlows:
+    async def test_filters_cash_transactions_with_change(self, mock_degiro):
+        payload = {
+            "data": {
+                "cashMovements": [
+                    {
+                        "id": 1,
+                        "type": "CASH_TRANSACTION",
+                        "currency": "EUR",
+                        "date": "2026-10-04T00:00:00",
+                        "valueDate": "2026-10-04T00:00:00",
+                        "description": "Deposit",
+                        "change": 100.0,
+                        "balance": {"total": 100.0},
+                    },
+                    {
+                        "id": 2,
+                        "type": "CASH_TRANSACTION",
+                        "currency": "EUR",
+                        "date": "2026-09-01T00:00:00",
+                        "valueDate": "2026-09-01T00:00:00",
+                        "description": "Withdrawal",
+                        "change": -50.0,
+                        "balance": {"total": 50.0},
+                    },
+                    {
+                        "id": 3,
+                        "type": "FLATEX_CASH_SWEEP",
+                        "currency": "EUR",
+                        "date": "2026-08-01T00:00:00",
+                        "valueDate": "2026-08-01T00:00:00",
+                        "description": "Sweep",
+                        "balance": {"total": 50.0},
+                    },
+                    {
+                        "id": 4,
+                        "type": "CASH_TRANSACTION",
+                        "currency": "EUR",
+                        "date": "2026-07-01T00:00:00",
+                        "valueDate": "2026-07-01T00:00:00",
+                        "description": "Interest",
+                        "balance": {"total": 50.0},
+                    },
+                ]
+            }
+        }
+        mock = mock_degiro(
+            route_by_path({"v6/accountoverview": json_response(payload)})
+        )
+        client = mock.client()
+        flows = await client.get_cash_flows(
+            from_date=date(2026, 1, 1), to_date=date(2026, 12, 31)
+        )
+        # Only CASH_TRANSACTION with non-None change.
+        assert len(flows) == 2
+        assert flows[0].id == 1  # newest first
+        assert flows[0].change == 100.0
+        assert flows[1].id == 2
+        assert flows[1].change == -50.0
+
+    async def test_empty_when_no_cash_flows(self, mock_degiro):
+        mock = mock_degiro(
+            route_by_path({"v6/accountoverview": json_response({"data": {}})})
+        )
+        client = mock.client()
+        flows = await client.get_cash_flows()
+        assert flows == []
+
+    async def test_excludes_sweeps(self, mock_degiro):
+        payload = {
+            "data": {
+                "cashMovements": [
+                    {
+                        "id": 1,
+                        "type": "FLATEX_CASH_SWEEP",
+                        "currency": "EUR",
+                        "date": "2026-01-01T00:00:00",
+                        "valueDate": "2026-01-01T00:00:00",
+                        "description": "Sweep",
+                        "balance": {"total": 10.0},
+                    }
+                ]
+            }
+        }
+        mock = mock_degiro(
+            route_by_path({"v6/accountoverview": json_response(payload)})
+        )
+        client = mock.client()
+        flows = await client.get_cash_flows()
+        assert flows == []
+
+
 class TestGetCash:
     async def test_derives_latest_balance_per_currency(self, mock_degiro):
         routes = {
@@ -759,3 +853,226 @@ class TestGetCash:
         overview = await client.get_cash()
         assert overview.balances["EUR"].total == 0.11
         assert overview.as_of == "2026-10-04T00:00:00"
+
+
+# ---------------------------------------------------------------------------
+# Transaction fixtures
+# ---------------------------------------------------------------------------
+
+def _tx(
+    tx_id: int,
+    tx_type: int,
+    bs: str,
+    product_id: int,
+    qty: float,
+    price: float,
+    total: float,
+    date: str,
+) -> dict:
+    return {
+        "id": tx_id,
+        "date": date,
+        "transactionTypeId": tx_type,
+        "buysell": bs,
+        "productId": product_id,
+        "quantity": qty,
+        "price": price,
+        "total": total,
+        "totalInBaseCurrency": total * 1.1,
+        "feeInBaseCurrency": -2,
+        "autoFxFeeInBaseCurrency": -0.5,
+        "totalFeesInBaseCurrency": -2.5,
+        "totalPlusFeeInBaseCurrency": total * 1.1 - 2,
+        "totalPlusAllFeesInBaseCurrency": total * 1.1 - 2.5,
+        "fxRate": 1.1,
+        "tradingVenue": "XNYS",
+        "counterParty": "MK",
+        "executingEntityId": "ENT123",
+        "orderTypeId": 0,
+        "transfered": False,
+    }
+
+
+TRANSACTIONS_PAYLOAD = {
+    "data": {
+        "0": _tx(100, 0, "B", 25564041, 2, 197.53, -395.06, "2026-01-05T15:30:00+01:00"),
+        "1": _tx(200, 0, "S", 331821, -1, 947.24, 947.24, "2026-01-05T18:04:48+01:00"),
+        "2": _tx(300, 100, "S", 867106, 0, 0, 0, "2026-06-25T00:00:00+02:00"),  # STOCK_DIVIDEND
+        "3": _tx(400, 107, "S", 6840570, -4, 91.43, 365.72, "2026-08-11T00:00:00+02:00"),  # OPTIONAL_DIVIDEND
+        "4": _tx(500, 202, "B", 109359182, 1, 0, 0, "2026-10-28T00:00:00+01:00"),  # INCOMING_TRANSFER
+    }
+}
+
+
+class TestGetTransactions:
+    async def test_parses_all_transactions(self, mock_degiro):
+        mock = mock_degiro(
+            route_by_path({"v4/transactions": json_response(TRANSACTIONS_PAYLOAD)})
+        )
+        client = mock.client()
+        txs = await client.get_transactions(
+            from_date=date(2026, 1, 1), to_date=date(2026, 12, 2)
+        )
+        assert len(txs) == 5
+        assert all(isinstance(t, Transaction) for t in txs)
+        # Sorted newest first.
+        assert txs[0].id == 500
+        assert txs[-1].id in (100, 200)  # both Jan 5
+
+    async def test_filters_by_type_ids(self, mock_degiro):
+        mock = mock_degiro(
+            route_by_path({"v4/transactions": json_response(TRANSACTIONS_PAYLOAD)})
+        )
+        client = mock.client()
+        txs = await client.get_transactions(
+            from_date=date(2026, 1, 1),
+            to_date=date(2026, 12, 2),
+            transaction_type_ids=[TransactionType.DEFAULT],
+        )
+        assert len(txs) == 2
+        assert all(t.transaction_type_id == 0 for t in txs)
+
+    async def test_empty_response(self, mock_degiro):
+        mock = mock_degiro(
+            route_by_path({"v4/transactions": json_response({"data": {}})})
+        )
+        client = mock.client()
+        txs = await client.get_transactions()
+        assert txs == []
+
+    async def test_date_params_formatted_DD_MM_YYYY(self, mock_degiro):
+        mock = mock_degiro(
+            route_by_path({"v4/transactions": json_response({"data": {}})})
+        )
+        client = mock.client()
+        await client.get_transactions(
+            from_date=date(2026, 3, 15), to_date=date(2026, 11, 30)
+        )
+        query = query_of(mock.requests[0])
+        assert query["fromDate"] == ["15/03/2026"]
+        assert query["toDate"] == ["30/11/2026"]
+
+    async def test_groupTransactionsByOrder_false(self, mock_degiro):
+        mock = mock_degiro(
+            route_by_path({"v4/transactions": json_response({"data": {}})})
+        )
+        client = mock.client()
+        await client.get_transactions()
+        query = query_of(mock.requests[0])
+        assert query["groupTransactionsByOrder"] == ["false"]
+
+    async def test_uses_reporting_url_and_query_auth(self, mock_degiro):
+        mock = mock_degiro(
+            route_by_path({"v4/transactions": json_response({"data": {}})})
+        )
+        client = mock.client()
+        await client.get_transactions()
+        request = mock.requests[0]
+        assert request.url.path == "/portfolio-reports/secure/v4/transactions"
+        query = query_of(request)
+        assert query["intAccount"] == ["11061182"]
+        assert "sessionId" in query
+
+
+class TestGetTrades:
+    async def test_returns_only_default_trades(self, mock_degiro):
+        mock = mock_degiro(
+            route_by_path({"v4/transactions": json_response(TRANSACTIONS_PAYLOAD)})
+        )
+        client = mock.client()
+        trades = await client.get_trades(
+            from_date=date(2026, 1, 1), to_date=date(2026, 12, 2)
+        )
+        assert len(trades) == 2
+        assert all(t.transaction_type_id == TransactionType.DEFAULT for t in trades)
+
+    async def test_buy_sell_properties(self, mock_degiro):
+        mock = mock_degiro(
+            route_by_path({"v4/transactions": json_response(TRANSACTIONS_PAYLOAD)})
+        )
+        client = mock.client()
+        trades = await client.get_trades(
+            from_date=date(2026, 1, 1), to_date=date(2026, 12, 2)
+        )
+        by_id = {t.id: t for t in trades}
+        assert by_id[100].is_buy is True
+        assert by_id[100].is_sell is False
+        assert by_id[200].is_buy is False
+        assert by_id[200].is_sell is True
+
+
+class TestGetDividends:
+    async def test_returns_dividend_types_only(self, mock_degiro):
+        mock = mock_degiro(
+            route_by_path({"v4/transactions": json_response(TRANSACTIONS_PAYLOAD)})
+        )
+        client = mock.client()
+        divs = await client.get_dividends(
+            from_date=date(2026, 1, 1), to_date=date(2026, 12, 2)
+        )
+        assert len(divs) == 2
+        assert divs[0].transaction_type_id == TransactionType.OPTIONAL_DIVIDEND
+        assert divs[1].transaction_type_id == TransactionType.STOCK_DIVIDEND
+
+    async def test_empty_when_no_dividends(self, mock_degiro):
+        payload = {
+            "data": {
+                "0": _tx(100, 0, "B", 1, 2, 10, -20, "2026-01-01T00:00:00+01:00"),
+            }
+        }
+        mock = mock_degiro(
+            route_by_path({"v4/transactions": json_response(payload)})
+        )
+        client = mock.client()
+        divs = await client.get_dividends()
+        assert divs == []
+
+
+class TestTransactionModel:
+    def test_from_dict_full(self):
+        raw = _tx(100, 0, "B", 25564041, 2, 197.53, -395.06, "2026-01-05T15:30:00+01:00")
+        t = Transaction.from_dict(raw)
+        assert t.id == 100
+        assert t.transaction_type_id == 0
+        assert t.buy_sell == "B"
+        assert t.product_id == 25564041
+        assert t.quantity == 2.0
+        assert t.price == 197.53
+        assert t.total == -395.06
+        assert t.fee_in_base_currency == -2.0
+        assert t.is_buy is True
+        assert t.is_sell is False
+
+    def test_from_dict_sell(self):
+        raw = _tx(200, 0, "S", 331821, -1, 947.24, 947.24, "2026-01-05T18:04:48+01:00")
+        t = Transaction.from_dict(raw)
+        assert t.is_sell is True
+        assert t.quantity == -1.0
+
+    def test_from_dict_minimal(self):
+        t = Transaction.from_dict({})
+        assert t.id == 0
+        assert t.transaction_type_id == 0
+        assert t.buy_sell == ""
+        assert t.quantity == 0.0
+
+
+class TestTransactionType:
+    def test_is_dividend(self):
+        assert TransactionType.is_dividend(100) is True  # STOCK_DIVIDEND
+        assert TransactionType.is_dividend(107) is True  # OPTIONAL_DIVIDEND
+        assert TransactionType.is_dividend(114) is True  # SCRIP_DIVIDEND
+        assert TransactionType.is_dividend(0) is False
+        assert TransactionType.is_dividend(101) is False  # STOCK_SPLIT
+
+    def test_is_corporate_action(self):
+        assert TransactionType.is_corporate_action(100) is True
+        assert TransactionType.is_corporate_action(116) is True
+        assert TransactionType.is_corporate_action(99) is False
+        assert TransactionType.is_corporate_action(117) is False
+
+    def test_is_transfer(self):
+        assert TransactionType.is_transfer(200) is True
+        assert TransactionType.is_transfer(299) is True
+        assert TransactionType.is_transfer(199) is False
+        assert TransactionType.is_transfer(300) is False

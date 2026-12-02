@@ -31,6 +31,7 @@ from degiro_api.mixins import (
     CashMixin,
     PortfolioMixin,
     RequestMixin,
+    TransactionsMixin,
 )
 from degiro_api.models import Session
 from degiro_api.session_store import load_session
@@ -42,6 +43,7 @@ class DegiroClient(
     AccountMixin,
     PortfolioMixin,
     CashMixin,
+    TransactionsMixin,
 ):
     """Async Degiro API client.
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import enum
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -350,3 +351,180 @@ class CashOverview:
     total_in_base: float
     base_currency: str
     as_of: str = ""
+
+# ---------------------------------------------------------------------------
+# Transaction models (portfolio-reports/secure/v4/transactions)
+# ---------------------------------------------------------------------------
+
+class TransactionType(enum.IntEnum):
+    """Transaction type ids from the Degiro web app bundle.
+
+    The ``v4/transactions`` endpoint returns all transaction types in a single
+    call. The ``transactionTypeId`` field selects the category:
+    ``0`` = regular buy/sell, ``100-116`` = corporate actions (dividends,
+    splits, …), ``200+`` = transfers, ``300+`` = bond events, etc.
+    """
+
+    DEFAULT = 0  # Regular buy / sell trade
+    MANUAL = 1
+    # Corporate actions (100-116)
+    STOCK_DIVIDEND = 100
+    STOCK_SPLIT = 101
+    RIGHTS_ISSUE = 102
+    SPIN_OFF = 103
+    TENDER_OFFER = 104
+    STOCK_SPLIT_CONTINUE_USE_OF_PRODUCT_ID = 105
+    ISIN_CHANGE = 106
+    OPTIONAL_DIVIDEND = 107
+    MERGER = 108
+    EXCHANGE_OFFER = 109
+    SUBSCRIPTION_OFFER = 110
+    LAPSED_SECURITIES = 111
+    DELISTING = 112
+    IPO = 113
+    SCRIP_DIVIDEND = 114
+    TAKE_OVER = 115
+    REPORTABLE_TAKE_OVER = 116
+    # Transfers (200-299)
+    TRANSFER_FOP = 200
+    INTERNAL_TRANSFER = 201
+    INCOMING_TRANSFER = 202
+    OUTGOING_TRANSFER = 203
+    PRODUCT_CHANGE = 204
+    ADR_CONVERSION = 205
+    INHOUSE_TRANSFER = 206
+    ADMINISTRATIVE_TRANSFER_MIFID2_IGNORABLE = 207
+    DECEASED_CLIENT_TRANSFER = 208
+    BLOCKTRADE = 209
+    SPLIT_JOINT_ACCOUNT_DIVORCE = 210
+    SPLIT_JOINT_ACCOUNT_MINOR = 211
+    TEMPORARY_PID_TRANSFER = 299
+    # Bond events (300-302)
+    MATURED_BOND = 300
+    PARTIAL_REDEMPTION = 301
+    BOND_CONVERSION = 302
+    # Options (500-504)
+    ASSIGNMENT_OPTION = 500
+    EXERCISE_OPTION = 501
+    EXPIRATION_OPTION_OUT_OF_THE_MONEY = 502
+    EXPIRATION_OPTION_IN_THE_MONEY = 503
+    OPTION_ADJUSTMENTS_CORP_ACTION = 504
+    # Leveraged products (600)
+    REDEEMED_LEVERAGED_PRODUCT_TURBO_WARRANTS = 600
+    # Futures (700-701)
+    EXPIRATION_FUTURE = 700
+    FUTURE_CASH_SETTLEMENT = 701
+
+    @classmethod
+    def is_dividend(cls, tid: int) -> bool:
+        """Return True if *tid* is a dividend type."""
+        return tid in (cls.STOCK_DIVIDEND, cls.OPTIONAL_DIVIDEND, cls.SCRIP_DIVIDEND)
+
+    @classmethod
+    def is_corporate_action(cls, tid: int) -> bool:
+        """Return True if *tid* is a corporate action (100-116)."""
+        return 100 <= tid <= 116
+
+    @classmethod
+    def is_transfer(cls, tid: int) -> bool:
+        """Return True if *tid* is a transfer (200-299)."""
+        return 200 <= tid <= 299
+
+
+@dataclass
+class Transaction:
+    """A single transaction from the ``v4/transactions`` endpoint.
+
+    Attributes:
+        id: Transaction id.
+        date: Transaction date-time (ISO 8601 with timezone).
+        transaction_type_id: Numeric type id (see :class:`TransactionType`).
+        buy_sell: ``"B"`` for buy, ``"S"`` for sell.
+        product_id: Product id (key into the productsearch service).
+        quantity: Number of units (negative for sells).
+        price: Price per unit.
+        total: Gross total in the trading currency.
+        total_in_base_currency: Total converted to the base currency.
+        fee_in_base_currency: Commission fee in the base currency.
+        auto_fx_fee_in_base_currency: Auto FX fee in the base currency.
+        total_fees_in_base_currency: Sum of all fees.
+        total_plus_fee_in_base_currency: Total + commission.
+        total_plus_all_fees_in_base_currency: Total + all fees.
+        fx_rate: FX rate applied.
+        trading_venue: Trading venue code (e.g. ``"XNYS"``).
+        counter_party: Counter party code (e.g. ``"MK"``).
+        executing_entity_id: Executing entity identifier.
+        order_type_id: Order type id.
+        transferred: Whether the transaction was transferred.
+        product: Resolved product metadata (when enriched), else ``None``.
+    """
+
+    id: int
+    date: str
+    transaction_type_id: int
+    buy_sell: str
+    product_id: int
+    quantity: float
+    price: float
+    total: float
+    total_in_base_currency: float
+    fee_in_base_currency: float
+    auto_fx_fee_in_base_currency: float
+    total_fees_in_base_currency: float
+    total_plus_fee_in_base_currency: float
+    total_plus_all_fees_in_base_currency: float
+    fx_rate: float
+    trading_venue: str = ""
+    counter_party: str = ""
+    executing_entity_id: str = ""
+    order_type_id: int = 0
+    transferred: bool = False
+    product: "ProductInfo | None" = None
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Transaction":
+        """Build a :class:`Transaction` from a raw transaction object."""
+        return cls(
+            id=int(data.get("id", 0)),
+            date=str(data.get("date", "")),
+            transaction_type_id=int(data.get("transactionTypeId", 0)),
+            buy_sell=str(data.get("buysell", "")),
+            product_id=int(data.get("productId", 0)),
+            quantity=float(data.get("quantity", 0) or 0),
+            price=float(data.get("price", 0) or 0),
+            total=float(data.get("total", 0) or 0),
+            total_in_base_currency=float(
+                data.get("totalInBaseCurrency", 0) or 0
+            ),
+            fee_in_base_currency=float(
+                data.get("feeInBaseCurrency", 0) or 0
+            ),
+            auto_fx_fee_in_base_currency=float(
+                data.get("autoFxFeeInBaseCurrency", 0) or 0
+            ),
+            total_fees_in_base_currency=float(
+                data.get("totalFeesInBaseCurrency", 0) or 0
+            ),
+            total_plus_fee_in_base_currency=float(
+                data.get("totalPlusFeeInBaseCurrency", 0) or 0
+            ),
+            total_plus_all_fees_in_base_currency=float(
+                data.get("totalPlusAllFeesInBaseCurrency", 0) or 0
+            ),
+            fx_rate=float(data.get("fxRate", 0) or 0),
+            trading_venue=str(data.get("tradingVenue", "")),
+            counter_party=str(data.get("counterParty", "")),
+            executing_entity_id=str(data.get("executingEntityId", "")),
+            order_type_id=int(data.get("orderTypeId", 0)),
+            transferred=bool(data.get("transfered", False)),
+        )
+
+    @property
+    def is_buy(self) -> bool:
+        """True if this is a buy transaction."""
+        return self.buy_sell == "B"
+
+    @property
+    def is_sell(self) -> bool:
+        """True if this is a sell transaction."""
+        return self.buy_sell == "S"

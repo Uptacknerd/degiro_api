@@ -1,4 +1,4 @@
-"""Cash movement and balance endpoints."""
+"""Cash movement, balance, and cash flow endpoints."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from degiro_api.models import CashMovement, CashOverview
 
 
 class CashMixin:
-    """Implement cash movement and balance operations."""
+    """Implement cash movement, balance, and cash flow operations."""
 
     async def get_cash_movements(
         self,
@@ -110,3 +110,30 @@ class CashMixin:
             base_currency=base_currency,
             as_of=as_of,
         )
+
+    async def get_cash_flows(
+        self,
+        from_date: date | None = None,
+        to_date: date | None = None,
+    ) -> list[CashMovement]:
+        """Fetch cash in/out movements (deposits and withdrawals).
+
+        Derived from :meth:`get_cash_movements`: filters for
+        ``CASH_TRANSACTION`` type movements with a non-None ``change``
+        value, excluding internal sweeps (``FLATEX_CASH_SWEEP``).
+
+        Args:
+            from_date: Start of the range (default: one year ago).
+            to_date: End of the range (default: today).
+
+        Returns:
+            The cash flow movements as :class:`CashMovement` objects,
+            sorted by date (newest first).
+        """
+        movements = await self.get_cash_movements(from_date, to_date)
+        cash_flows = [
+            m for m in movements
+            if m.type == "CASH_TRANSACTION" and m.change is not None
+        ]
+        cash_flows.sort(key=lambda m: m.date, reverse=True)
+        return cash_flows
