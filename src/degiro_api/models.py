@@ -110,7 +110,7 @@ def _pairs_to_dict(pairs: list[dict[str, Any]]) -> dict[str, Any]:
     name/value pairs rather than a flat object, so they must be folded before
     they can be read by name.
     """
-    return {p["name"]: p["value"] for p in pairs}
+    return {p["name"]: p["value"] for p in pairs if "value" in p}
 
 
 @dataclass

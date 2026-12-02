@@ -172,6 +172,16 @@ class TestPosition:
         assert p.pl_base == {}
         assert p.average_fx_rate == 0.0
 
+    def test_from_row_ignores_fields_without_values(self):
+        row = _row([("id", "1"), ("positionType", "PRODUCT"), ("size", 2)])
+        row["value"].append({"name": "removedField", "isAdded": False})
+
+        p = Position.from_row(row)
+
+        assert p.id == "1"
+        assert p.position_type == "PRODUCT"
+        assert p.size == 2.0
+
     def test_from_row_empty(self):
         p = Position.from_row({"value": []})
         assert p.id == ""

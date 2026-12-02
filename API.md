@@ -761,7 +761,9 @@ update). For a one-shot read of the current portfolio, request all four as `0`.
 `{ id, isAdded, name: "positionrow", value: [ {name, value}, ... ] }`: the
 row's fields are carried as a **list of `{name, value}` pairs** (not a flat
 object), so a parser must fold them into a dict. Both `PRODUCT` and `CASH`
-rows use the same 15 fields:
+rows use the same 15 fields. Field entries without a `value` are ignored,
+because update responses can include valueless markers:
+
 
 | field | type | meaning |
 | --- | --- | --- |
