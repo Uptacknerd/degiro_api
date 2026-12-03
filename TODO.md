@@ -1,89 +1,97 @@
-# 2FA login
+# TODO
+
+## Complete
+
+### 2FA login
 
 The full flow is documented in `API.md` ("Two-factor authentication"). Step 1
 is always `secure/login`; the `statusText` of the error response selects the
 second factor.
 
-- [x] `totpNeeded` → `login_totp(code)` → `POST secure/login/totp` (body
-      repeats `username`/`password` + `oneTimePassword`).
+- [x] `totpNeeded` → `login_totp(code)` → `POST secure/login/totp` (body repeats
+  `username`/`password` + `oneTimePassword`).
 - [x] `smsNeeded` → `request_sms_code()` → `POST secure/login/sms-new`
-      (resend backoff `2^n * 30 s`), then `login_sms(code)` →
-      `POST secure/login/sms`.
+  (resend backoff `2^n * 30 s`), then `login_sms(code)` →
+  `POST secure/login/sms`.
 - [x] `inAppTOTPNeeded` → `request_in_app_token()` → `POST
-      secure/login/sms-new` with `autoSendToken:false` (returns `inAppToken`),
-      then `login_in_app()` → poll `POST secure/login/in-app` every 5 s.
+  secure/login/sms-new` with `autoSendToken:false` (returns `inAppToken`),
+  then `login_in_app()` → poll `POST secure/login/in-app` every 5 s.
 - [x] `secure/login/device` (device pass-code) + `secure/device/passCode`
-      (pass-code reset) — lower priority.
+  (pass-code reset).
 - [x] `secure/remember-me` + persisting `userTokens` for "remember me".
-- [x] New exceptions: `TotpRequiredError`, `SmsRequiredError`,
-      `InAppTotpRequiredError`, `InAppTotpDeclinedError`,
-      `InAppTotpInvalidError` (mapped from `statusText` in `_login_error`).
-- [x] Decide API shape: separate explicit methods vs. a single `login()` that
-      auto-detects the factor and prompts for the code. Leaning toward
-      explicit methods + a `login()` that raises the specific `*RequiredError`.
-- [x] `settings` endpoint — **mapped** (hCaptcha `siteKey` + rate-limit /
-      lockout thresholds). Wrap as `DegiroClient.get_login_settings()`.
+- [x] Exceptions: `TotpRequiredError`, `SmsRequiredError`,
+  `InAppTotpRequiredError`, `InAppTotpDeclinedError`,
+  and `InAppTotpInvalidError`, mapped from `statusText` in `_login_error`.
+- [x] API shape uses explicit methods plus `login()` raising the specific
+  `*RequiredError`.
+- [x] `settings` endpoint mapped for hCaptcha `siteKey` and rate-limit / lockout
+  thresholds; wrapped as `DegiroClient.get_login_settings()`.
 
-# Session persistence (OS keyring)
+### Session persistence (OS keyring)
 
-- [x] Add `keyring` dependency.
-- [x] `session_store.py`: `save_session` / `load_session` / `delete_session`
-      (service `degiro`, per-username entry, JSON payload of
-      `intAccount`/`sessionId`/`userTokens`/`deviceId`).
-- [x] Save the session in the keyring on every successful login
-      (`_finish_login`), best-effort (a keyring failure never breaks login).
-- [x] Remove the stored session on `logout()`.
-- [x] `DegiroClient.restore_session(username)` to reuse a saved session
-      without re-authenticating.
-- [x] Unit tests with a fake in-memory keyring (never the real OS keyring).
+- [x] Added the `keyring` dependency.
+- [x] `session_store.py` implements `save_session`, `load_session`, and
+  `delete_session` using the `degiro` service, per-username entries, and JSON
+  payloads containing `intAccount`, `sessionId`, `userTokens`, and `deviceId`.
+- [x] Successful logins save the session via `_finish_login`; keyring failures
+  never break login.
+- [x] `logout()` removes the stored session.
+- [x] `DegiroClient.restore_session(username)` reuses a saved session.
+- [x] Unit tests use a fake in-memory keyring, never the real OS keyring.
 
-# Logout
+### Logout
 
-- [x] Reverse-engineer the web app's logout (JS bundle + live browser
-      capture): **GET** `trading/secure/logout;jsessionid=<sessionId>` with
-      `intAccount`/`sessionId` query params → 200 text, then redirect to the
-      login page (`reason=user_logout`).
-- [x] Fix `DegiroClient.logout()` to send that exact request (was a guessed
-      POST to the login base URL).
-- [x] Document the endpoint in `API.md` ("Logout" + endpoint index).
-- [x] Unit test asserting the GET method, trading-service URL, and both auth
-      forms.
+- [x] Reverse-engineered logout using the web app and browser capture:
+  `GET trading/secure/logout;jsessionid=<sessionId>` with
+  `intAccount` and `sessionId` query parameters, followed by the
+  `reason=user_logout` login-page redirect.
+- [x] `DegiroClient.logout()` sends the verified request.
+- [x] Documented the endpoint in `API.md` ("Logout" and endpoint index).
+- [x] Unit test verifies the GET method, trading-service URL, and both auth forms.
 
-# Dividends
-- [x] Get the dividend events (date, amount, fees, taxes) via
-      `DegiroClient.get_dividends()` — filters `v4/transactions` for
-      type ids 100, 107, 114.
-- [ ] Future (incoming) dividends — no endpoint found yet.
+### Dividends
 
-# Cash in / out
-- [x] Get the history of cash in and cash out via
-      `DegiroClient.get_cash_flows()` — filters `v6/accountoverview`
-      for `CASH_TRANSACTION` movements with a non-None `change`.
+- [x] `DegiroClient.get_dividends()` returns dividend events (date, amount, fees,
+  and taxes) by filtering `v4/transactions` for type IDs 100, 107, and 114.
 
-# Buy / sell assets
-- [x] Get the history of buy/sell transactions via
-      `DegiroClient.get_trades()` — filters `v4/transactions` for
-      `transactionTypeId == 0`.
+### Cash in / out
 
-# CLI session reuse
+- [x] `DegiroClient.get_cash_flows()` returns cash-in and cash-out history by
+  filtering `v6/accountoverview` for `CASH_TRANSACTION` movements with a
+  non-None `change`.
 
-- [x] All CLI query commands restore the keyring session via
-      `restore_session()` and skip the password prompt when one is stored.
-- [x] No stored session → error telling the user to run `degiro login` first
-      (nonzero exit).
-- [x] Stored session expired (`SessionExpiredError` on the query) → fail with
-      "Session expired. Log in again." (nonzero exit, no prompt); only
-      `degiro login` asks for input.
-- [x] `login` keeps its always-full-login behavior; `logout` unchanged.
-- [x] Unit tests with a fake client (stored / missing / expired session).
+### Buy / sell assets
 
-# Completed
-- Split `DegiroClient` endpoint groups into documented mixins.
-- Added the read-only `degiro` terminal client for login, account/config,
+- [x] `DegiroClient.get_trades()` returns buy/sell history by filtering
+  `v4/transactions` for `transactionTypeId == 0`.
+
+### CLI session reuse
+
+- [x] All CLI query commands restore the keyring session with
+  `restore_session()` and skip password prompts.
+- [x] Missing sessions return a nonzero error directing the user to
+  `degiro login`.
+- [x] Expired sessions return "Session expired. Log in again." with a nonzero
+  exit and no prompt.
+- [x] Login always performs a full login; logout remains unchanged.
+- [x] Unit tests cover stored, missing, and expired sessions with a fake client.
+
+### Other completed work
+
+- [x] Split `DegiroClient` endpoint groups into documented mixins.
+- [x] Added the read-only `degiro` terminal client for login, account/config,
   portfolio values/positions, product lookups, transactions/trades/dividends,
   cash balances/movements/flows, and logout.
-- Exposed the implemented API's portfolio, product, cash-flow, transaction,
+- [x] Exposed the implemented API's portfolio, product, cash-flow, transaction,
   trade, and dividend queries as MCP tools.
+
+## In progress
+
+- None.
+
+## To do
+
+- [ ] Future (incoming) dividends — no endpoint found yet.
 
 
 
