@@ -23,22 +23,25 @@ human navigating the site.
 - Optional device tokens (`userTokens`) to keep a device recognised across
   logins.
 
+## Project structure
+
+```text
+degiro_api/
+└── src/
+    ├── degiro_api/
+    │   └── mixins/
+    └── tests/
+```
+
 ## Installation
 
 ```bash
 pip install -e .
 ```
 
-Requires Python 3.10+ and `httpx` (plus `keyring` for session persistence).
-
-The installation also provides a read-only terminal client:
-
-```bash
-degiro --help
-```
-
-See [`degiro_cli/README.md`](degiro_cli/README.md) for CLI commands,
-credential handling, and output formats.
+Requires Python 3.10+ and `httpx`. The API client does not persist sessions
+or credentials; applications that need persistence are responsible for
+storing returned `Session` objects securely.
 
 ## Usage
 
@@ -55,8 +58,6 @@ async def main():
             return
 
         session = result.session
-        print("intAccount:", session.int_account)
-        print("sessionId:", session.session_id)
 
         # Authenticated call (example):
         data = await client.get("/pa/secure/clienttasks")
@@ -77,30 +78,21 @@ tokens = result.session.user_tokens
 client = DegiroClient(user_tokens=stored_tokens, device_id=stored_device_id)
 ```
 
-### Session persistence in the OS keyring
+### Managing authenticated sessions
 
-On every successful login the session (`intAccount`, `sessionId`,
-`userTokens` and the device id) is saved in the operating-system keyring
-(via the [`keyring`](https://pypi.org/project/keyring/) library) under the
-service name `degiro`, keyed by the username. A later process can then
-restore the session without re-authenticating:
+The client keeps the active session in memory. To use a session restored from
+application-managed storage, pass it to `set_session`:
 
 ```python
 client = DegiroClient()
-session = client.restore_session("your-username")
-if session is not None:
-    data = await client.get("/pa/secure/clienttasks")  # already authenticated
+client.set_session(stored_session)
+data = await client.get("/pa/secure/clienttasks")
 ```
 
-The keyring is a best-effort convenience: if it is unavailable (for example
-in a headless environment without a keychain backend) the login still
-succeeds and a warning is logged. `logout()` removes the stored session.
-
-The low-level helpers are also exported directly:
-
-```python
-from degiro_api import save_session, load_session, delete_session
-```
+The application is responsible for persisting the session returned by
+`login`, including `sessionId`, `intAccount`, `userTokens`, and the device
+id. `logout()` clears the client's in-memory session but does not delete any
+application-managed copy.
 
 ## Documentation
 

@@ -22,7 +22,6 @@ from degiro_api.exceptions import (
     TotpRequiredError,
 )
 from degiro_api.models import LoginResult, Session
-from degiro_api.session_store import delete_session, save_session
 
 
 class AuthenticationMixin:
@@ -125,10 +124,6 @@ class AuthenticationMixin:
         self._pending_login = None
         self._sms_resend_count = 0
         self._in_app_token = None
-        # Persist the session in the OS keyring so a later process can
-        # restore it without re-authenticating. Best-effort: a keyring
-        # failure is logged and never breaks the login.
-        save_session(session)
         return LoginResult(session=session, users=payload.get("users", []))
 
     async def _get_user_config(self, session_id: str) -> dict[str, Any]:
@@ -542,7 +537,6 @@ class AuthenticationMixin:
         server answers with plain text (not JSON) and the web app then
         redirects to the login page.
         """
-        username = self.session.username if self.session is not None else None
         if self.session is not None:
             try:
                 await self.get(
@@ -558,6 +552,3 @@ class AuthenticationMixin:
         self._sms_resend_count = 0
         self._in_app_token = None
         self._client.cookies.clear()
-        # Drop the persisted session so it cannot be restored after logout.
-        if username is not None:
-            delete_session(username)

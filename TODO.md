@@ -27,17 +27,29 @@ second factor.
 - [x] `settings` endpoint mapped for hCaptcha `siteKey` and rate-limit / lockout
   thresholds; wrapped as `DegiroClient.get_login_settings()`.
 
-### Session persistence (OS keyring)
+### Session persistence ownership
+
+The API previously persisted sessions in the OS keyring. That responsibility
+has moved to `degiro_cli`; the API now keeps sessions in memory and accepts
+application-restored sessions through `DegiroClient.set_session`.
+
+#### Historical API-owned implementation (removed)
 
 - [x] Added the `keyring` dependency.
-- [x] `session_store.py` implements `save_session`, `load_session`, and
-  `delete_session` using the `degiro` service, per-username entries, and JSON
-  payloads containing `intAccount`, `sessionId`, `userTokens`, and `deviceId`.
-- [x] Successful logins save the session via `_finish_login`; keyring failures
-  never break login.
-- [x] `logout()` removes the stored session.
-- [x] `DegiroClient.restore_session(username)` reuses a saved session.
-- [x] Unit tests use a fake in-memory keyring, never the real OS keyring.
+- [x] `session_store.py` implemented `save_session`, `load_session`, and
+  `delete_session` using per-username JSON entries.
+- [x] Successful logins saved sessions via `_finish_login`.
+- [x] `logout()` removed the stored session.
+- [x] `DegiroClient.restore_session(username)` reused a saved session.
+- [x] Unit tests used a fake in-memory keyring, never the real OS keyring.
+
+#### Current ownership
+
+- [x] Removed the API's `keyring` dependency and keyring integration.
+- [x] CLI now saves, loads, and deletes session data in its own keyring store.
+- [x] MCP keeps sessions only in its shared client for the current process.
+- [x] API tests cover session injection and logout without persistent storage.
+- [ ] Publish a versioned API release documenting the session-storage migration.
 
 ### Logout
 
@@ -67,8 +79,8 @@ second factor.
 
 ### CLI session reuse
 
-- [x] All CLI query commands restore the keyring session with
-  `restore_session()` and skip password prompts.
+- [x] All CLI query commands restore sessions from the CLI-owned keyring and
+  skip password prompts.
 - [x] Missing sessions return a nonzero error directing the user to
   `degiro login`.
 - [x] Expired sessions return "Session expired. Log in again." with a nonzero

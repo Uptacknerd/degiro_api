@@ -20,12 +20,6 @@ Typical usage::
 """
 
 from degiro_api.client import DegiroClient
-from degiro_api.session_store import (
-    SERVICE_NAME,
-    delete_session,
-    load_session,
-    save_session,
-)
 from degiro_api.models import (
     AccountInfo,
     CashBalance,
@@ -59,10 +53,6 @@ __all__ = [
     "DegiroClient",
     "LoginResult",
     "Session",
-    "SERVICE_NAME",
-    "save_session",
-    "load_session",
-    "delete_session",
     "AccountInfo",
     "PortfolioValuePoint",
     "Position",

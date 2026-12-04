@@ -1076,3 +1076,53 @@ class TestTransactionType:
         assert TransactionType.is_transfer(299) is True
         assert TransactionType.is_transfer(199) is False
         assert TransactionType.is_transfer(300) is False
+
+
+class TestSetSession:
+    async def test_activates_session_and_device_credentials(self):
+        client = DegiroClient()
+        session = make_session()
+        session.user_tokens = [{"token": "test-token"}]
+        try:
+            client.set_session(session)
+            assert client.session is session
+            assert client.device_id == session.device_id
+            assert client._user_tokens == session.user_tokens
+            client._user_tokens = [{"token": "stale-token"}]
+            session.user_tokens = []
+            client.set_session(session)
+            assert client._user_tokens is None
+        finally:
+            await client.close()
+
+
+class TestLogout:
+    async def test_sends_logout_request_and_clears_active_session(self):
+        session = make_session()
+        requests: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(200, text="")
+
+        client = DegiroClient()
+        client.session = session
+        client._client = httpx.AsyncClient(
+            base_url=client.base_url,
+            transport=httpx.MockTransport(handler),
+        )
+        try:
+            await client.logout()
+        finally:
+            await client.close()
+
+        assert client.session is None
+        assert len(requests) == 1
+        request = requests[0]
+        assert request.method == "GET"
+        assert request.url.host == "trader.degiro.nl"
+        assert request.url.path == (
+            f"/trading/secure/logout;jsessionid={session.session_id}"
+        )
+        assert request.url.params["intAccount"] == session.int_account
+        assert request.url.params["sessionId"] == session.session_id

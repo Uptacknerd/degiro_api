@@ -571,9 +571,10 @@ redirects to the login page with `?reason=user_logout`; the library does not
 replicate the redirect.
 
 **Use:** `DegiroClient.logout()` issues this single request, then clears the
-local session state and deletes the persisted keyring entry so the session
-cannot be restored. The request is best-effort: a failure (e.g. the session
-already expired) is swallowed, and the local cleanup still runs.
+client's in-memory session state. The API client does not persist or delete
+application-managed session data. The request is best-effort: a failure
+(e.g. the session already expired) is swallowed, and the local cleanup still
+runs.
 
 ---
 

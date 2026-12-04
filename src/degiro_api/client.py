@@ -34,7 +34,6 @@ from degiro_api.mixins import (
     TransactionsMixin,
 )
 from degiro_api.models import Session
-from degiro_api.session_store import load_session
 
 
 class DegiroClient(
@@ -103,25 +102,15 @@ class DegiroClient(
     async def __aexit__(self, *exc: object) -> None:
         await self.close()
 
-    def restore_session(self, username: str) -> Session | None:
-        """Restore a previously saved session from the OS keyring.
+    def set_session(self, session: Session) -> None:
+        """Set an existing session for authenticated API calls.
 
-        Loads the session stored by a prior :meth:`login` for *username*
-        and makes it the active session, so authenticated calls can be
-        made without re-authenticating.
-
-        Returns:
-            The restored :class:`Session`, or ``None`` if no session is
-            stored for *username* (or the keyring is unavailable).
+        Session persistence belongs to the application using this client.
+        Pass a session loaded from that application's secure storage.
         """
-        session = load_session(username)
-        if session is None:
-            return None
         self.session = session
         self.device_id = session.device_id
-        if session.user_tokens:
-            self._user_tokens = session.user_tokens
-        return session
+        self._user_tokens = session.user_tokens or None
 
 
 __all__ = [
