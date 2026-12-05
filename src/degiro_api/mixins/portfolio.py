@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from degiro_api.constants import PORTFOLIO_ENDPOINTS
-from degiro_api.models import PortfolioValuePoint, Position, ProductInfo
+from degiro_api.exceptions import DegiroError
+from degiro_api.models import Portfolio, PortfolioValuePoint, Position, ProductInfo
 
 
 class PortfolioMixin:
@@ -40,6 +41,34 @@ class PortfolioMixin:
             )
             for point in points
         ]
+
+    async def get_portfolios(self) -> list[Portfolio]:
+        """List the portfolios available to the logged-in user.
+
+        Degiro allows a single portfolio per account (see API.md "Portfolio /
+        account list"): there is no multi-portfolio endpoint, so this returns
+        exactly one entry — the logged-in account, identified by its
+        ``intAccount`` (the identifier the web UI uses everywhere). The list
+        shape is forward-compatible with brokers that allow several
+        portfolios per account.
+
+        The entry carries best-effort account metadata (``base_currency``
+        from ``account/info``); when that lookup fails the portfolio is
+        still returned with ``base_currency=None``.
+
+        Returns:
+            A list with one :class:`Portfolio` per portfolio.
+        """
+        session = self._require_session()
+        base_currency: str | None = None
+        try:
+            account_info = await self.get_account_info()
+            base_currency = account_info.base_currency or None
+        except DegiroError:
+            # Metadata is best-effort; the portfolio itself is known from
+            # the session.
+            pass
+        return [Portfolio(int_account=session.int_account, base_currency=base_currency)]
 
     async def get_positions(
         self,

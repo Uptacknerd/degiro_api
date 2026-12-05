@@ -58,6 +58,26 @@ class TestAccountInfo:
         assert info.currency_pairs == {}
         assert info.cash_funds == {}
 
+    def test_convert_to_base_currency(self):
+        info = AccountInfo(
+            client_id=1,
+            base_currency="EUR",
+            margin_type="MARGIN",
+            currency_pairs={
+                "USDEUR": {"price": "0.9"},
+                "EURGBP": {"price": "0.8"},
+            },
+        )
+
+        assert info.convert_to_base(10, "EUR") == 10
+        assert info.convert_to_base(10, "USD") == 9
+        assert info.convert_to_base(10, "GBP") == 12.5
+        assert info.convert_to_base(10, "CHF") is None
+        assert info.convert_from_base(10, "EUR") == 10
+        assert info.convert_from_base(10, "USD") == 10 / 0.9
+        assert info.convert_from_base(10, "GBP") == 8
+        assert info.convert_from_base(10, "CHF") is None
+
 
 class TestPortfolioValuePoint:
     def test_fields(self):
@@ -110,6 +130,36 @@ class TestPosition:
         assert p.average_fx_rate == 0.8693255
         assert p.realized_product_pl == -1.99982102
         assert p.is_active is True
+
+    def test_unrealized_pl_subtracts_realized_pl_from_total(self):
+        p = Position.from_row(
+            _row(
+                [
+                    ("positionType", "PRODUCT"),
+                    ("size", 18),
+                    ("value", 102.24),
+                    ("plBase", {"EUR": -103.07}),
+                    ("realizedProductPl", 1.0),
+                    ("realizedFxPl", 0.15),
+                ]
+            )
+        )
+
+        assert round(p.unrealized_pl_base, 2) == -1.98
+
+    def test_closed_position_has_no_unrealized_pl(self):
+        p = Position.from_row(
+            _row(
+                [
+                    ("positionType", "PRODUCT"),
+                    ("size", 0),
+                    ("value", 0),
+                    ("plBase", {"EUR": 4.0}),
+                ]
+            )
+        )
+
+        assert p.unrealized_pl_base == 0
 
     def test_from_row_cash_with_accrued_interest(self):
         row = _row(

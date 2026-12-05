@@ -986,6 +986,33 @@ class TestGetTrades:
         assert len(trades) == 2
         assert all(t.transaction_type_id == TransactionType.DEFAULT for t in trades)
 
+    async def test_accepts_list_response(self, mock_degiro):
+        payload = {
+            "data": list(TRANSACTIONS_PAYLOAD["data"].values()),
+        }
+        mock = mock_degiro(
+            route_by_path({"v4/transactions": json_response(payload)})
+        )
+        client = mock.client()
+
+        trades = await client.get_trades(
+            from_date=date(2026, 1, 1), to_date=date(2026, 12, 2)
+        )
+
+        assert len(trades) == 2
+        assert all(t.transaction_type_id == TransactionType.DEFAULT for t in trades)
+
+    async def test_rejects_unexpected_response_shape(self, mock_degiro):
+        mock = mock_degiro(
+            route_by_path({"v4/transactions": json_response({"data": "invalid"})})
+        )
+        client = mock.client()
+
+        with pytest.raises(DegiroError, match="transactions response"):
+            await client.get_trades(
+                from_date=date(2026, 1, 1), to_date=date(2026, 12, 2)
+            )
+
     async def test_buy_sell_properties(self, mock_degiro):
         mock = mock_degiro(
             route_by_path({"v4/transactions": json_response(TRANSACTIONS_PAYLOAD)})
@@ -1126,3 +1153,54 @@ class TestLogout:
         )
         assert request.url.params["intAccount"] == session.int_account
         assert request.url.params["sessionId"] == session.session_id
+
+
+# ---------------------------------------------------------------------------
+# Portfolio list (get_portfolios)
+#
+# Degiro has no multi-portfolio endpoint (see API.md "Portfolio / account
+# list"): one account = one ``intAccount``. ``get_portfolios()`` must return
+# a LIST (forward-compatible with multi-portfolio brokers) holding exactly
+# one entry for the logged-in account, plus best-effort account metadata.
+# ---------------------------------------------------------------------------
+class TestGetPortfolios:
+    async def test_returns_single_portfolio_with_session_int_account(
+        self, mock_degiro
+    ):
+        mock = mock_degiro(
+            route_by_path({"v5/account/info/11061182": json_response(ACCOUNT_INFO_PAYLOAD)})
+        )
+        client = mock.client()
+
+        portfolios = await client.get_portfolios()
+
+        assert isinstance(portfolios, list)
+        assert len(portfolios) == 1
+        entry = portfolios[0]
+        # The identifier must be the session's intAccount, exposed under a
+        # stable attribute name.
+        assert entry.int_account == "11061182"
+        # Best-effort metadata from get_account_info.
+        assert entry.base_currency == "EUR"
+
+    async def test_account_info_failure_is_best_effort(self, mock_degiro):
+        mock = mock_degiro(
+            route_by_path({"v5/account/info/11061182": json_response({}, 500)})
+        )
+        client = mock.client()
+
+        portfolios = await client.get_portfolios()
+
+        # The portfolio entry is still returned even when the account-info
+        # fetch fails; only the optional metadata is missing.
+        assert isinstance(portfolios, list)
+        assert len(portfolios) == 1
+        assert portfolios[0].int_account == "11061182"
+        assert portfolios[0].base_currency is None
+
+    async def test_requires_session(self, mock_degiro):
+        client = mock_degiro(lambda r: json_response({})).client()
+        client.session = None
+
+        with pytest.raises(DegiroError, match="Not logged in"):
+            await client.get_portfolios()
