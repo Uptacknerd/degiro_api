@@ -180,6 +180,43 @@ field (not an HTTP error code). Hard errors come back as HTTP 400/401.
 
 ---
 
+## Portfolio / account list
+
+**There is no dedicated "list portfolios" endpoint in the Degiro web app.**
+This was verified by static analysis of the public login web app
+(`https://trader.degiro.nl/login/` and its bundle
+`scripts/app.b72538d88c412d3a6f66.js`); no live authenticated requests were
+made.
+
+Findings:
+
+1. **No account-list API call.** The login bundle contains no endpoint that
+   returns a list of portfolios or accounts.
+2. **The account switcher is client-side only.** The web UI's account
+   switcher (`/login/users` page) lists previously logged-in **usernames**,
+   not portfolios. The list is stored in the browser's `localStorage` under
+   the key `DEGIROApp/dgLoginStore` (field `users`, each entry
+   `{username, locale, deviceId}`) plus a `tokens` key holding `userTokens`.
+   Selecting a user simply re-runs the login flow with that username; it is
+   not a server-side portfolio list.
+3. **The only server-provided multi-entity list is the joint-account login
+   error.** When an account has several persons, `secure/login` responds with
+   `statusText`/`code` = `jointAccountPersonNeeded` (or
+   `jointAccountContactNeeded`) and a `persons` array; each person has an
+   `id` that is sent back as `personId` on a re-POST of `secure/login`. This
+   selects an account **person** within one account, not separate portfolios.
+4. **One account = one `intAccount`.** Each Degiro account has exactly one
+   `intAccount` identifier, returned by `secure/login` (or resolved via
+   `GET pa/secure/client` when omitted). The web UI uses `intAccount` as the
+   portfolio/account identifier everywhere (positions endpoint path, query
+   params, etc.).
+5. **Library implication.** A "list portfolios" feature can only return the
+   single portfolio of the logged-in account, identified by `intAccount`
+   (plus optional account metadata). For future multi-portfolio brokers, the
+   API method should return a **list** so the shape is forward-compatible.
+
+---
+
 ## Other login methods
 
 These are the alternative authentication paths the web app supports. They are
@@ -631,7 +668,10 @@ Auth: **path jsessionid** (the query-param form returns 401).
 **Use:** `baseCurrency` tells you which currency the UI's "Total Compte" and
 "Espace libre" are shown in; `currencyPairs` are the FX rates (prices are
 **strings**, `EURUSD` = "1 EUR in USD") used to convert per-currency cash
-balances into the base currency. `DegiroClient.get_account_info()`.
+balances into the base currency. `AccountInfo.convert_to_base(amount,
+currency)` uses a source-to-base pair as a multiplier or the inverse pair as a
+divisor, and returns `None` when no rate is available.
+`DegiroClient.get_account_info()`.
 
 ### GET `portfolio-metrics/secure/api/v1/portfolio/value` — total account value
 
@@ -709,8 +749,9 @@ as-is).
 Full URL: `https://trader.degiro.nl/portfolio-reports/secure/v4/transactions?fromDate=...&toDate=...&intAccount=...&sessionId=...`
 Auth: query params. Same `DD/MM/YYYY` date convention as `accountoverview`.
 
-**Use:** the executed trades of the account (the data behind the "Orders &
-trades" page). Not yet wrapped in the library.
+**Use:** executed trades and other account transactions from the "Orders &
+trades" page. The response's `data` field may be an object keyed by numeric
+strings or a list of transaction objects; the library accepts either shape.
 
 ### GET `pa/secure/v3/ca/{intAccount}` — personal account data
 
@@ -774,15 +815,19 @@ because update responses can include valueless markers:
 | `price` | number | current price in the position currency |
 | `value` | number | market value in the **base currency** (EUR) |
 | `accruedInterest` | number \| null | accrued interest (cash positions) |
-| `plBase` | object | total P/L per base currency, e.g. `{"EUR": -266.24}` |
+| `plBase` | object | signed P/L basis amount per base currency, e.g. `{"EUR": -266.24}`; add it to `value` for total P/L |
 | `todayPlBase` | object | today's P/L per base currency |
 | `portfolioValueCorrection` | number | value correction (usually 0) |
 | `breakEvenPrice` | number | break-even price in the position currency |
 | `averageFxRate` | number | average FX rate applied (1 for base-currency) |
-| `realizedProductPl` | number | realized product P/L |
-| `realizedFxPl` | number | realized FX P/L |
+| `realizedProductPl` | number | lifetime realized product P/L |
+| `realizedFxPl` | number | lifetime realized FX P/L |
 | `todayRealizedProductPl` | number | today's realized product P/L |
 | `todayRealizedFxPl` | number | today's realized FX P/L |
+
+For an open position, latent P/L is `value + sum(plBase) -
+realizedProductPl - realizedFxPl`. The raw `plBase` amount alone is not the
+latent P/L. Closed positions have no latent P/L.
 
 Rows with `size == 0` are **closed/flat** positions (history). The current
 holdings are the rows with `size != 0`. **The rows carry no product name,
@@ -928,7 +973,7 @@ raw payload.
 | `iexConnect` | `secure/iex/connect` | iDEAL/iex connect |
 | `iexReturnUrlParams` | `secure/iex/generateReturnUrlParams` | iDEAL/iex return-URL params |
 | `loginSettings` | `settings` | Login settings |
-| `userConfig` | `pa/secure/client` | Resolve account identifiers after login |
+| `userConfig` | `pa/secure/client` | Resolve account identifiers after login (no portfolio-list endpoint exists; see [Portfolio / account list](#portfolio--account-list)) |
 | `config` | `login/secure/config` | Service base URLs + session ids (GET, query auth) |
 | `accountInfo` | `trading/secure/v5/account/info/{intAccount}` | Base currency, margin type, FX rates (GET, **path jsessionid**) |
 | `positionsUpdate` | `trading/secure/v5/update/{intAccount}` | Current positions + cash aggregates (GET, **path jsessionid**, revision params) |

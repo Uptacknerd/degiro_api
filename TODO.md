@@ -88,6 +88,18 @@ application-restored sessions through `DegiroClient.set_session`.
 - [x] Login always performs a full login; logout remains unchanged.
 - [x] Unit tests cover stored, missing, and expired sessions with a fake client.
 
+### Portfolio list (`get_portfolios` / `degiro portfolios`)
+
+- [x] Research: Degiro has **no multi-portfolio endpoint** — each account has
+  a single `intAccount` (see `API.md`, "Portfolio / account list"). The web
+  UI's account switcher is client-side only (localStorage usernames).
+- [x] `DegiroClient.get_portfolios()` returns a list with one `Portfolio`
+  entry (the logged-in account's `intAccount` plus best-effort
+  `base_currency`); the list shape is forward-compatible with
+  multi-portfolio brokers.
+- [x] `degiro portfolios` CLI command (text and `--json` output) prints the
+  list; missing-session and API-failure paths covered by tests.
+
 ### Other completed work
 
 - [x] Split `DegiroClient` endpoint groups into documented mixins.
@@ -96,6 +108,10 @@ application-restored sessions through `DegiroClient.set_session`.
   cash balances/movements/flows, and logout.
 - [x] Exposed the implemented API's portfolio, product, cash-flow, transaction,
   trade, and dividend queries as MCP tools.
+- [x] Corrected portfolio latent P/L to reconcile market value, `plBase`, and
+  realized product/FX P/L; documented the field semantics.
+- [x] Added reverse account-FX conversion for portfolio amounts displayed in
+  product market currency.
 
 ## In progress
 

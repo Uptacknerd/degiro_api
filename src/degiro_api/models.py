@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import enum
+import math
 from dataclasses import dataclass, field
 from typing import Any
+
+from degiro_api.exceptions import DegiroError
 
 
 @dataclass
@@ -85,6 +88,65 @@ class AccountInfo:
             raw=data,
         )
 
+    def convert_to_base(self, amount: float, currency: str) -> float | None:
+        """Convert an amount using the account's FX rates.
+
+        Returns ``None`` when the required currency pair is unavailable.
+        """
+        return self._convert_currency(amount, currency, self.base_currency)
+
+    def convert_from_base(self, amount: float, currency: str) -> float | None:
+        """Convert an amount from the account's base currency.
+
+        Returns ``None`` when the required currency pair is unavailable.
+        """
+        return self._convert_currency(amount, self.base_currency, currency)
+
+    def _convert_currency(
+        self, amount: float, source_currency: str, target_currency: str
+    ) -> float | None:
+        if not source_currency or not target_currency:
+            return None
+        if source_currency == target_currency:
+            return amount
+
+        for pair, inverse in (
+            (f"{source_currency}{target_currency}", False),
+            (f"{target_currency}{source_currency}", True),
+        ):
+            rate_data = self.currency_pairs.get(pair, {})
+            raw_rate = rate_data.get("price")
+            if raw_rate is None or raw_rate == "":
+                continue
+            try:
+                rate = float(raw_rate)
+            except (TypeError, ValueError) as exc:
+                raise DegiroError(f"Invalid FX rate for {pair}.") from exc
+            if not math.isfinite(rate) or rate <= 0:
+                raise DegiroError(f"Invalid FX rate for {pair}.")
+            return amount / rate if inverse else amount * rate
+        return None
+
+
+@dataclass
+class Portfolio:
+    """One portfolio of the logged-in Degiro account.
+
+    Degiro allows a single portfolio per account (see API.md "Portfolio /
+    account list"); the list shape is kept for forward compatibility with
+    brokers that allow several portfolios per account.
+
+    Attributes:
+        int_account: The portfolio/account identifier (``intAccount``), the
+            same identifier the Degiro web UI uses everywhere.
+        base_currency: The account's base currency, when it could be
+            resolved (best-effort; ``None`` when the account-info lookup
+            failed).
+    """
+
+    int_account: str
+    base_currency: str | None = None
+
 
 @dataclass
 class PortfolioValuePoint:
@@ -133,15 +195,17 @@ class Position:
         price: Current price in the position currency.
         value: Market value in the base currency.
         accrued_interest: Accrued interest (cash positions), or ``None``.
-        pl_base: Total P/L per base currency, e.g. ``{"EUR": -266.24}``.
+        pl_base: Signed P/L basis amount per base currency, e.g.
+            ``{"EUR": -266.24}``. Add it to ``value`` for total P/L.
         today_pl_base: Today's P/L per base currency.
         portfolio_value_correction: Value correction (usually 0).
         break_even_price: Break-even price in the position currency.
         average_fx_rate: Average FX rate applied (1 for base currency).
-        realized_product_pl: Realized product P/L.
-        realized_fx_pl: Realized FX P/L.
+        realized_product_pl: Lifetime realized product P/L.
+        realized_fx_pl: Lifetime realized FX P/L.
         today_realized_product_pl: Today's realized product P/L.
         today_realized_fx_pl: Today's realized FX P/L.
+        unrealized_pl_base: Latent P/L in the account's base currency.
         product: Resolved product metadata (name/ticker/ISIN) when the
             position was enriched via the productsearch service, else
             ``None``.
@@ -198,6 +262,14 @@ class Position:
     def is_active(self) -> bool:
         """True if the position is currently held (``size != 0``)."""
         return self.size != 0
+
+    @property
+    def unrealized_pl_base(self) -> float:
+        """Return latent P/L in base currency, excluding realized P/L."""
+        if not self.is_active:
+            return 0.0
+        total_pl = self.value + sum(self.pl_base.values())
+        return total_pl - self.realized_product_pl - self.realized_fx_pl
 
 
 @dataclass

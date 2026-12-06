@@ -81,27 +81,25 @@ class CashMixin:
 
         # Convert to the base currency using the account's FX rates.
         base_currency = ""
-        fx: dict[str, float] = {}
+        account_info = None
         try:
             info = await self.get_account_info()
+            account_info = info
             base_currency = info.base_currency
-            for pair, rate in info.currency_pairs.items():
-                price = rate.get("price")
-                if isinstance(price, str) and price:
-                    fx[pair] = float(price)
         except DegiroError:
             pass  # FX conversion is best-effort; totals stay per-currency.
 
         total_in_base = 0.0
         for currency, balance in balances.items():
-            if currency == base_currency:
-                total_in_base += balance.total
-            elif (pair := f"{currency}{base_currency}") in fx:
-                total_in_base += balance.total * fx[pair]
-            elif (pair := f"{base_currency}{currency}") in fx:
-                total_in_base += balance.total / fx[pair]
-            else:
+            converted = (
+                account_info.convert_to_base(balance.total, currency)
+                if account_info
+                else None
+            )
+            if converted is None:
                 total_in_base += balance.total  # no rate: add unconverted
+            else:
+                total_in_base += converted
 
         as_of = max(movement.date for movement in latest.values())
         return CashOverview(

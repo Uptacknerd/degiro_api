@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from degiro_api.constants import PORTFOLIO_ENDPOINTS
+from degiro_api.exceptions import DegiroError
 from degiro_api.models import ProductInfo, Transaction, TransactionType
 
 
@@ -22,8 +23,8 @@ class TransactionsMixin:
         """Fetch transactions from the portfolio-reports service.
 
         ``GET portfolio-reports/secure/v4/transactions`` returns all
-        transaction types in a single call. The response is an object with
-        numeric keys, each value being a transaction object.
+        transaction types in a single call. Its ``data`` field may be an
+        object with numeric keys or a list of transaction objects.
 
         Args:
             from_date: Start of the range (default: one year ago).
@@ -49,9 +50,16 @@ class TransactionsMixin:
             },
             service="reportingUrl",
         )
-        raw_list = data.get("data", {}) or {}
+        raw_transactions = data.get("data", {}) or {}
+        if isinstance(raw_transactions, dict):
+            raw_transactions = raw_transactions.values()
+        elif not isinstance(raw_transactions, list):
+            raise DegiroError(
+                "Invalid transactions response: expected 'data' to be "
+                "an object or a list."
+            )
         transactions = [
-            Transaction.from_dict(raw_list[str(k)]) for k in raw_list
+            Transaction.from_dict(raw) for raw in raw_transactions
         ]
         if transaction_type_ids is not None:
             transactions = [

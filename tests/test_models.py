@@ -12,7 +12,11 @@ from degiro_api.models import (
     Position,
     ProductInfo,
     Session,
+    Transaction,
+    TransactionType,
 )
+
+from ._fixtures import _tx
 
 
 class TestSession:
@@ -57,6 +61,26 @@ class TestAccountInfo:
         assert info.margin_type == ""
         assert info.currency_pairs == {}
         assert info.cash_funds == {}
+
+    def test_convert_to_base_currency(self):
+        info = AccountInfo(
+            client_id=1,
+            base_currency="EUR",
+            margin_type="MARGIN",
+            currency_pairs={
+                "USDEUR": {"price": "0.9"},
+                "EURGBP": {"price": "0.8"},
+            },
+        )
+
+        assert info.convert_to_base(10, "EUR") == 10
+        assert info.convert_to_base(10, "USD") == 9
+        assert info.convert_to_base(10, "GBP") == 12.5
+        assert info.convert_to_base(10, "CHF") is None
+        assert info.convert_from_base(10, "EUR") == 10
+        assert info.convert_from_base(10, "USD") == 10 / 0.9
+        assert info.convert_from_base(10, "GBP") == 8
+        assert info.convert_from_base(10, "CHF") is None
 
 
 class TestPortfolioValuePoint:
@@ -110,6 +134,36 @@ class TestPosition:
         assert p.average_fx_rate == 0.8693255
         assert p.realized_product_pl == -1.99982102
         assert p.is_active is True
+
+    def test_unrealized_pl_subtracts_realized_pl_from_total(self):
+        p = Position.from_row(
+            _row(
+                [
+                    ("positionType", "PRODUCT"),
+                    ("size", 18),
+                    ("value", 102.24),
+                    ("plBase", {"EUR": -103.07}),
+                    ("realizedProductPl", 1.0),
+                    ("realizedFxPl", 0.15),
+                ]
+            )
+        )
+
+        assert round(p.unrealized_pl_base, 2) == -1.98
+
+    def test_closed_position_has_no_unrealized_pl(self):
+        p = Position.from_row(
+            _row(
+                [
+                    ("positionType", "PRODUCT"),
+                    ("size", 0),
+                    ("value", 0),
+                    ("plBase", {"EUR": 4.0}),
+                ]
+            )
+        )
+
+        assert p.unrealized_pl_base == 0
 
     def test_from_row_cash_with_accrued_interest(self):
         row = _row(
@@ -317,3 +371,54 @@ class TestCashOverview:
     def test_defaults(self):
         o = CashOverview(balances={}, total_in_base=0.0, base_currency="EUR")
         assert o.as_of == ""
+
+
+class TestTransactionModel:
+    def test_from_dict_full(self):
+        raw = _tx(100, 0, "B", 25564041, 2, 197.53, -395.06, "2026-01-05T15:30:00+01:00")
+        t = Transaction.from_dict(raw)
+        assert t.id == 100
+        assert t.transaction_type_id == 0
+        assert t.buy_sell == "B"
+        assert t.product_id == 25564041
+        assert t.quantity == 2.0
+        assert t.price == 197.53
+        assert t.total == -395.06
+        assert t.fee_in_base_currency == -2.0
+        assert t.is_buy is True
+        assert t.is_sell is False
+
+    def test_from_dict_sell(self):
+        raw = _tx(200, 0, "S", 331821, -1, 947.24, 947.24, "2026-01-05T18:04:48+01:00")
+        t = Transaction.from_dict(raw)
+        assert t.is_sell is True
+        assert t.quantity == -1.0
+
+    def test_from_dict_minimal(self):
+        t = Transaction.from_dict({})
+        assert t.id == 0
+        assert t.transaction_type_id == 0
+        assert t.buy_sell == ""
+        assert t.quantity == 0.0
+
+
+class TestTransactionType:
+    def test_is_dividend(self):
+        assert TransactionType.is_dividend(100) is True  # STOCK_DIVIDEND
+        assert TransactionType.is_dividend(107) is True  # OPTIONAL_DIVIDEND
+        assert TransactionType.is_dividend(114) is True  # SCRIP_DIVIDEND
+        assert TransactionType.is_dividend(0) is False
+        assert TransactionType.is_dividend(101) is False  # STOCK_SPLIT
+
+    def test_is_corporate_action(self):
+        assert TransactionType.is_corporate_action(100) is True
+        assert TransactionType.is_corporate_action(116) is True
+        assert TransactionType.is_corporate_action(99) is False
+        assert TransactionType.is_corporate_action(117) is False
+
+    def test_is_transfer(self):
+        assert TransactionType.is_transfer(200) is True
+        assert TransactionType.is_transfer(299) is True
+        assert TransactionType.is_transfer(199) is False
+        assert TransactionType.is_transfer(300) is False
+
