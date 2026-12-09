@@ -1,15 +1,23 @@
-"""Exception hierarchy for degiro_api."""
+"""Exception hierarchy for degiro_api.
+
+The hierarchy is rooted on the shared ``connectors_contract`` exception
+bases via multiple inheritance, so callers can catch connector errors
+polymorphically (e.g. ``connectors_contract.AuthenticationError``) while
+keeping all degiro-specific names, attributes, and constructor behavior.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
+import connectors_contract.exceptions as contract
 
-class DegiroError(Exception):
+
+class DegiroError(contract.ConnectorError):
     """Base class for all degiro_api errors."""
 
 
-class LoginError(DegiroError):
+class LoginError(DegiroError, contract.AuthenticationError):
     """Raised when the login request fails.
 
     Attributes:
@@ -38,11 +46,11 @@ class LoginError(DegiroError):
         self.payload = payload or {}
 
 
-class BadCredentialsError(LoginError):
+class BadCredentialsError(LoginError, contract.BadCredentialsError):
     """Raised when the username or password is wrong (``statusText == "badCredentials"``)."""
 
 
-class CaptchaRequiredError(LoginError):
+class CaptchaRequiredError(LoginError, contract.CaptchaRequiredError):
     """Raised when Degiro demands a captcha (too many failed attempts)."""
 
 
@@ -66,14 +74,14 @@ class TwoFactorRequiredError(LoginError):
         self.person_id = person_id
 
 
-class TotpRequiredError(TwoFactorRequiredError):
+class TotpRequiredError(TwoFactorRequiredError, contract.TwoFactorRequiredError):
     """``statusText: totpNeeded`` — an authenticator-app TOTP code is required.
 
     Complete the login with :meth:`DegiroClient.login_totp`.
     """
 
 
-class SmsRequiredError(TwoFactorRequiredError):
+class SmsRequiredError(TwoFactorRequiredError, contract.TwoFactorRequiredError):
     """``statusText: smsNeeded`` — an SMS code is required.
 
     Request the code with :meth:`DegiroClient.request_sms_code`, then complete
@@ -81,7 +89,7 @@ class SmsRequiredError(TwoFactorRequiredError):
     """
 
 
-class InAppTotpRequiredError(TwoFactorRequiredError):
+class InAppTotpRequiredError(TwoFactorRequiredError, contract.TwoFactorRequiredError):
     """``statusText: inAppTOTPNeeded`` — the Degiro-app TOTP is required.
 
     Start the flow with :meth:`DegiroClient.request_in_app_token`, then
@@ -100,9 +108,9 @@ class InAppTotpInvalidError(LoginError):
     """
 
 
-class AccountBlockedError(LoginError):
+class AccountBlockedError(LoginError, contract.AccountBlockedError):
     """Raised when the account is blocked or requires manual action."""
 
 
-class SessionExpiredError(DegiroError):
+class SessionExpiredError(DegiroError, contract.SessionExpiredError):
     """Raised when an authenticated call returns 401 (session no longer valid)."""

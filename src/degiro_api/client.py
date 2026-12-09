@@ -25,6 +25,8 @@ from degiro_api.constants import (
     PORTFOLIO_ENDPOINTS,
     TRADING_URL,
 )
+from connectors_contract import Capabilities, TwoFactorMethod
+
 from degiro_api.mixins import (
     AccountMixin,
     AuthenticationMixin,
@@ -95,6 +97,33 @@ class DegiroClient(
         self._pending_login: dict[str, Any] | None = None
         self._sms_resend_count = 0
         self._in_app_token: str | None = None
+
+    broker = "degiro"
+    """Broker identifier (``connectors_contract`` convention)."""
+
+    @property
+    def capabilities(self) -> Capabilities:
+        """What this connector supports (``connectors_contract``).
+
+        Degiro allows one portfolio per account and leaves session
+        persistence to the application (pass ``user_tokens`` /
+        ``device_id`` back to the constructor or :meth:`set_session`).
+        """
+        return Capabilities(
+            two_factor=True,
+            two_factor_methods=(
+                TwoFactorMethod.TOTP,
+                TwoFactorMethod.SMS,
+                TwoFactorMethod.IN_APP,
+                TwoFactorMethod.DEVICE_PASSCODE,
+            ),
+            session_persistence=False,
+            multiple_accounts=False,
+            positions=True,
+            transactions=True,
+            cash=True,
+            portfolio_value_history=True,
+        )
 
     async def __aenter__(self) -> "DegiroClient":
         return self

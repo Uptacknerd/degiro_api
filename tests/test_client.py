@@ -1,5 +1,7 @@
 """Tests for the client mixin/client behavior."""
 
+import pytest
+
 from ._fixtures import (
     DegiroClient,
     make_session,
@@ -21,3 +23,36 @@ class TestSetSession:
             assert client._user_tokens is None
         finally:
             await client.close()
+
+
+class TestCapabilities:
+    """Test the connectors_contract capabilities descriptor."""
+
+    def test_broker_identifier(self):
+        client = DegiroClient()
+        assert client.broker == "degiro"
+
+    def test_capabilities_descriptor(self):
+        from connectors_contract import Capabilities, TwoFactorMethod
+
+        client = DegiroClient()
+        caps = client.capabilities
+        assert isinstance(caps, Capabilities)
+        assert caps.two_factor is True
+        assert TwoFactorMethod.TOTP in caps.two_factor_methods
+        assert TwoFactorMethod.SMS in caps.two_factor_methods
+        assert TwoFactorMethod.IN_APP in caps.two_factor_methods
+        assert TwoFactorMethod.DEVICE_PASSCODE in caps.two_factor_methods
+        # Degiro leaves session persistence to the application.
+        assert caps.session_persistence is False
+        assert caps.multiple_accounts is False
+        assert caps.positions is True
+        assert caps.transactions is True
+        assert caps.cash is True
+        assert caps.portfolio_value_history is True
+
+    def test_capabilities_frozen(self):
+        client = DegiroClient()
+        caps = client.capabilities
+        with pytest.raises(Exception):
+            caps.cash = False  # type: ignore[misc]

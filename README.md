@@ -23,6 +23,32 @@ human navigating the site.
 - Optional device tokens (`userTokens`) to keep a device recognised across
   logins.
 
+## Capabilities
+
+The client advertises its supported features through the
+[`connectors_contract`](../../connectors-contract) `Capabilities`
+descriptor, so generic
+connector consumers can check what is available before calling an
+operation:
+
+```python
+from degiro_api import DegiroClient
+
+client = DegiroClient()
+print(client.broker)        # "degiro"
+print(client.capabilities)
+# Capabilities(
+#     two_factor=True,
+#     two_factor_methods=(TOTP, SMS, IN_APP, DEVICE_PASSCODE),
+#     session_persistence=False,   # the application owns session storage
+#     multiple_accounts=False,     # one portfolio per Degiro account
+#     positions=True,
+#     transactions=True,
+#     cash=True,
+#     portfolio_value_history=True,
+# )
+```
+
 ## Project structure
 
 ```text
