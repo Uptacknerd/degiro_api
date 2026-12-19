@@ -48,6 +48,56 @@ class TestLogout:
 
 
 class TestTwoFactorLogin:
+    async def test_captcha_solution_is_sent_with_login(self, mock_degiro):
+        def handler(request):
+            if request.url.path == "/login/":
+                return json_response({})
+            if request.url.path == "/login/secure/login":
+                body = json.loads(request.content)
+                assert body["solution"] == "captcha-token"
+                return json_response({
+                    "statusText": "success",
+                    "intAccount": "11061182",
+                    "sessionId": "captcha-session",
+                })
+            return json_response({}, 404)
+
+        client = mock_degiro(handler).client()
+        client.session = None
+        try:
+            result = await client.login(
+                "captcha@example.com", "secret", solution="captcha-token"
+            )
+            assert result.session.session_id == "captcha-session"
+        finally:
+            await client.close()
+
+    async def test_auth_state_can_be_restored_to_resume_a_challenge(self, mock_degiro):
+        mock = mock_degiro(lambda request: json_response({}))
+        original = mock.client()
+        original.session = None
+        original._pending_login = {
+            "username": "challenge@example.com",
+            "password": "secret",
+            "person_id": None,
+            "save_device": False,
+        }
+        original._client.cookies.set(
+            "csrf-token", "cookie-value", domain="trader.degiro.nl", path="/"
+        )
+        state = original.export_auth_state()
+
+        resumed = mock.client()
+        resumed.restore_auth_state(state)
+        try:
+            assert resumed._pending_login["password"] == "secret"
+            assert resumed._client.cookies.get(
+                "csrf-token", domain="trader.degiro.nl", path="/"
+            ) == "cookie-value"
+        finally:
+            await original.close()
+            await resumed.close()
+
     async def test_success_status_text_with_nested_session_payload(self, mock_degiro):
         def handler(request):
             if request.url.path == "/login/":

@@ -174,6 +174,7 @@ class TestGetProductInfo:
         assert set(products) == {"1140761", "4629"}
         assert products["1140761"].name == "FormFactor Inc"
         assert products["1140761"].isin == "US3463751087"
+        assert products["1140761"].exchange_id == "XNAS"
         assert products["4629"].symbol == "TKA"
 
         request = mock.requests[0]

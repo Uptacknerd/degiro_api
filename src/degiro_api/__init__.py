@@ -19,6 +19,7 @@ Typical usage::
     asyncio.run(main())
 """
 
+from degiro_api.cash_classification import CashMovementKind, classify_cash_movement
 from degiro_api.client import DegiroClient
 from degiro_api.models import (
     AccountInfo,
@@ -26,6 +27,7 @@ from degiro_api.models import (
     CashFundParticipation,
     CashMovement,
     CashOverview,
+    Exchange,
     LoginResult,
     PortfolioValuePoint,
     Position,
@@ -51,12 +53,15 @@ __version__ = "0.1.0"
 
 __all__ = [
     "DegiroClient",
+    "CashMovementKind",
+    "classify_cash_movement",
     "LoginResult",
     "Session",
     "AccountInfo",
     "PortfolioValuePoint",
     "Position",
     "ProductInfo",
+    "Exchange",
     "CashFundParticipation",
     "CashBalance",
     "CashMovement",

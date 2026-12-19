@@ -120,6 +120,7 @@ application-restored sessions through `DegiroClient.set_session`.
 ## To do
 
 - [ ] Future (incoming) dividends — no endpoint found yet.
+- [ ] when geting ows in a portfolio, add the name of the marketplace
 
 
 

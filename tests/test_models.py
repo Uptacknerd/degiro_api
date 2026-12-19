@@ -275,6 +275,7 @@ class TestProductInfo:
         assert p.product_type_id == 1
         assert p.contract_size == 1.0
         assert p.active is True
+        assert p.exchange_id == "some-exchange"
 
     def test_from_dict_missing_fields_default(self):
         p = ProductInfo.from_dict({"id": "4629", "name": "thyssenkrupp AG"})
@@ -287,6 +288,7 @@ class TestProductInfo:
         assert p.product_type_id == 0
         assert p.contract_size == 0.0
         assert p.active is False
+        assert p.exchange_id is None
 
     def test_from_dict_empty(self):
         p = ProductInfo.from_dict({})

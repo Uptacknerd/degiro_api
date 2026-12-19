@@ -25,6 +25,8 @@ from degiro_api.constants import (
     PORTFOLIO_ENDPOINTS,
     TRADING_URL,
 )
+from connectors_contract import Capabilities, TwoFactorMethod
+
 from degiro_api.mixins import (
     AccountMixin,
     AuthenticationMixin,
@@ -96,6 +98,35 @@ class DegiroClient(
         self._sms_resend_count = 0
         self._in_app_token: str | None = None
 
+    broker = "degiro"
+    """Broker identifier (``connectors_contract`` convention)."""
+
+    @property
+    def capabilities(self) -> Capabilities:
+        """What this connector supports (``connectors_contract``).
+
+        Degiro allows one portfolio per account and leaves session
+        persistence to the application (pass ``user_tokens`` /
+        ``device_id`` back to the constructor or :meth:`set_session`).
+        """
+        return Capabilities(
+            two_factor=True,
+            two_factor_methods=(
+                TwoFactorMethod.TOTP,
+                TwoFactorMethod.SMS,
+                TwoFactorMethod.IN_APP,
+                TwoFactorMethod.DEVICE_PASSCODE,
+            ),
+            session_persistence=False,
+            multiple_accounts=False,
+            positions=True,
+            transactions=True,
+            cash=True,
+            portfolio_value_history=True,
+            fractional_positions=False,
+            currency_decimal_places=2,
+        )
+
     async def __aenter__(self) -> "DegiroClient":
         return self
 
@@ -111,6 +142,48 @@ class DegiroClient(
         self.session = session
         self.device_id = session.device_id
         self._user_tokens = session.user_tokens or None
+
+    def export_auth_state(self) -> dict[str, Any]:
+        """Export short-lived login state so a web UI can resume a challenge.
+
+        Callers must protect this payload like a password: it contains pending
+        credentials and broker cookies. Do not send it to the browser or logs.
+        """
+        cookies = [
+            {
+                "name": cookie.name,
+                "value": cookie.value,
+                "domain": cookie.domain,
+                "path": cookie.path or "/",
+                "secure": bool(cookie.secure),
+            }
+            for cookie in self._client.cookies.jar
+        ]
+        return {
+            "device_id": self.device_id,
+            "user_tokens": self._user_tokens,
+            "cookies": cookies,
+            "pending_login": self._pending_login,
+            "sms_resend_count": self._sms_resend_count,
+            "in_app_token": self._in_app_token,
+        }
+
+    def restore_auth_state(self, state: dict[str, Any]) -> None:
+        """Restore a previously exported challenge state into a fresh client."""
+        self.device_id = str(state.get("device_id") or self.device_id)
+        self._user_tokens = state.get("user_tokens")
+        self._pending_login = state.get("pending_login")
+        self._sms_resend_count = int(state.get("sms_resend_count") or 0)
+        self._in_app_token = state.get("in_app_token")
+        for cookie in state.get("cookies", []):
+            if not isinstance(cookie, dict) or not cookie.get("name"):
+                continue
+            self._client.cookies.set(
+                str(cookie["name"]),
+                str(cookie.get("value", "")),
+                domain=str(cookie.get("domain") or ""),
+                path=str(cookie.get("path") or "/"),
+            )
 
 
 __all__ = [

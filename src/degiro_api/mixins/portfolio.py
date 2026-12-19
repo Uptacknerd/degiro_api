@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from degiro_api.constants import PORTFOLIO_ENDPOINTS
 from degiro_api.exceptions import DegiroError
-from degiro_api.models import Portfolio, PortfolioValuePoint, Position, ProductInfo
+from degiro_api.models import Exchange, Portfolio, PortfolioValuePoint, Position, ProductInfo
 
 
 class PortfolioMixin:
@@ -171,4 +171,29 @@ class PortfolioMixin:
             payload = data.get("data", {}) or {}
             for product_id, raw in payload.items():
                 result[str(product_id)] = ProductInfo.from_dict(raw)
+        return result
+
+    async def get_exchanges(self) -> dict[str, Exchange]:
+        """Fetch the exchange reference dictionary (exchangeId → venue).
+
+        ``GET productsearch/secure/v1/config/dictionary`` returns the
+        web app's reference data; its ``exchanges`` array maps Degiro's
+        numeric ``exchangeId`` (as carried by products and positions) to
+        the venue name, MIC code and country. The web app caches this
+        response for 60 minutes.
+
+        Returns:
+            A dict mapping each exchange id (as a string) to its
+            :class:`Exchange`. Entries without an id are skipped.
+        """
+        self._require_session()
+        data = await self.get(
+            PORTFOLIO_ENDPOINTS["dictionary"],
+            service="productSearchUrl",
+        )
+        result: dict[str, Exchange] = {}
+        for raw in data.get("exchanges", []) or []:
+            exchange = Exchange.from_dict(raw)
+            if exchange.id:
+                result[exchange.id] = exchange
         return result

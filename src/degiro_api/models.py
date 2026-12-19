@@ -291,6 +291,7 @@ class ProductInfo:
         product_type_id: Degiro product type id.
         contract_size: Contract size (1 for most stocks/ETFs).
         active: Whether the product is currently tradable/active.
+        exchange_id: Degiro's exchange identifier (when provided).
     """
 
     id: str
@@ -302,6 +303,7 @@ class ProductInfo:
     product_type_id: int
     contract_size: float
     active: bool
+    exchange_id: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ProductInfo":
@@ -316,6 +318,52 @@ class ProductInfo:
             product_type_id=int(data.get("productTypeId", 0) or 0),
             contract_size=float(data.get("contractSize", 0) or 0),
             active=bool(data.get("active", False)),
+            exchange_id=(
+                str(data["exchangeId"])
+                if data.get("exchangeId") is not None
+                else None
+            ),
+        )
+
+
+@dataclass
+class Exchange:
+    """A trading venue from the productsearch reference dictionary.
+
+    Parsed from one entry of the ``exchanges`` array in the
+    ``productsearch/secure/v1/config/dictionary`` response. The
+    ``exchangeId`` carried by products and positions is the key into this
+    mapping.
+
+    Attributes:
+        id: Degiro exchange id (matches ``exchangeId`` on products).
+        name: Display name (e.g. ``"Euronext Paris"``).
+        code: MIC-style code (e.g. ``"XPAR"``).
+        mic_code: ISO 10383 MIC code (usually equal to ``code``).
+        hiq_abbr: Degiro HIQ abbreviation (e.g. ``"EPA"``).
+        city: Venue city.
+        country: ISO 3166-1 alpha-2 country code.
+    """
+
+    id: str
+    name: str
+    code: str
+    mic_code: str
+    hiq_abbr: str
+    city: str
+    country: str
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Exchange":
+        """Build an :class:`Exchange` from a raw dictionary entry."""
+        return cls(
+            id=str(data.get("id", "")),
+            name=str(data.get("name", "")),
+            code=str(data.get("code", "")),
+            mic_code=str(data.get("micCode", "") or data.get("code", "")),
+            hiq_abbr=str(data.get("hiqAbbr", "")),
+            city=str(data.get("city", "")),
+            country=str(data.get("country", "")),
         )
 
 
@@ -373,7 +421,9 @@ class CashMovement:
     """A single cash movement with the resulting per-currency balance.
 
     Attributes:
-        id: Movement id.
+        id: Cash movement id. In observed account history, it matched the ID
+            of the corresponding transaction in the separate transactions
+            endpoint; this is not documented as a universal API guarantee.
         type: ``"CASH_TRANSACTION"`` or ``"FLATEX_CASH_SWEEP"``.
         currency: ISO currency code (e.g. ``"EUR"``).
         date: Movement date (ISO 8601).
@@ -508,7 +558,9 @@ class Transaction:
     """A single transaction from the ``v4/transactions`` endpoint.
 
     Attributes:
-        id: Transaction id.
+        id: Transaction id. In observed account history, it matched the ID of
+            the corresponding cash movement from the separate accountoverview
+            endpoint; this is not documented as a universal API guarantee.
         date: Transaction date-time (ISO 8601 with timezone).
         transaction_type_id: Numeric type id (see :class:`TransactionType`).
         buy_sell: ``"B"`` for buy, ``"S"`` for sell.

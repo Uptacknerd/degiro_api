@@ -85,8 +85,19 @@ from focused mixins in `degiro_api/mixins/`:
 | `RequestMixin` | Shared HTTP lifecycle, throttling, session checks, service URL resolution, and authenticated GET/POST handling |
 | `AuthenticationMixin` | `login`, login-response/session handling, and `logout` |
 | `AccountMixin` | `get_config` and `get_account_info` |
-| `PortfolioMixin` | `get_portfolio_value`, `get_positions`, and product metadata lookup/attachment |
+| `PortfolioMixin` | `get_portfolio_value`, `get_positions`, product metadata lookup/attachment, and `get_exchanges` (exchange reference dictionary) |
 | `CashMixin` | `get_cash_movements` and `get_cash` |
+
+Cash movements carry no numeric category: dividends, withholding taxes,
+deposits and withdrawals are only distinguishable by their localized
+`description` label. The `degiro_api.cash_classification` module classifies
+each movement into a `CashMovementKind` (`DIVIDEND`, `DIVIDEND_TAX`,
+`CASHIN`, `CASHOUT`, `FEE`, `INTEREST`, `FX`, `SWEEP`, `UNKNOWN`) using
+multilanguage keyword phrases (EN/FR/NL/DE/ES/IT) with word-boundary
+matching. Tax phrases are checked before dividend phrases (tax labels embed
+the dividend keyword, e.g. "Dividendbelasting", "Impôts sur dividende"),
+`FLATEX_CASH_SWEEP` movements are excluded as internal bookkeeping, and
+unlabeled movements fall back to the sign of `change`.
 
 `DegiroClient` initializes the shared HTTP client and inherits these method
 groups as one facade. The mixins are implementation units, not separate
@@ -643,7 +654,10 @@ identifiers:
 
 **Use:** the web app calls this right after login and uses the returned URLs
 for all subsequent calls. The library does the same
-(`DegiroClient.get_config()`), which also refreshes `service_urls`.
+(`DegiroClient.get_config()`), which also refreshes `service_urls`. Notable
+keys: `dictionaryUrl` → the exchange/reference-data endpoint
+([dictionary](#get-productsearchsecurev1configdictionary--reference-data-exchange-names-product-types-countries)),
+`productSearchUrl` → base for the product lookup endpoints.
 
 ### GET `trading/secure/v5/account/info/{intAccount}` — account metadata
 
@@ -738,11 +752,38 @@ as "Espace libre" (free cash). `change` is sometimes absent (e.g.
 `FLATEX_CASH_SWEEP` entries); `balance` is always present. When the account
 had no movements in the range the response is `{ "data": {} }`.
 
+The service also returns `valueDate` (the value/settlement date). The API
+client preserves it as `CashMovement.value_date`; it can differ from `date`,
+which is the movement timestamp. JSON output includes both fields. The plain
+text `degiro movements` table displays `date` only, so a text export does not
+show the value date.
+
 **Use:** `DegiroClient.get_cash_movements(from_date, to_date)` returns the
 raw movements; `DegiroClient.get_cash()` derives the current cash: latest
 balance per currency, plus a base-currency total using the `account/info`
 FX rates (best-effort — if the FX call fails, unconverted amounts are summed
 as-is).
+
+**ID relationship with transactions:** in one account-history comparison,
+all 130 transaction IDs also appeared in the cash movements response. The
+movement descriptions identified the same product and operation. Dates were
+on the same calendar day for 129 of the 130 pairs, and timestamps matched
+exactly for 91 pairs. This evidence supports treating a shared ID as the same
+operation represented in both endpoints, rather than as an unrelated ID
+collision.
+
+The paired fields are not always identical: in the text comparison, the
+Navya delisting transaction was dated February 5 and the cash movement's
+`date` was February 6. The Degiro site shows February 5 as the movement's
+value date; `valueDate` is available from the API and retained as
+`value_date`, so compare that field when reconciling this case. The transaction
+and movement also show the same time down to the second (`13:55:31`); the
+movement timestamp's calendar date is the part that differs. Two
+Rolls-Royce pairs showed transaction amounts in GBX while the cash movements
+were in GBP. Keep endpoint-specific dates, descriptions, and amounts when
+combining records. This observed sample corrects the earlier assumption that
+the IDs should be treated as endpoint-local, but does not establish a formal
+Degiro guarantee for every account or transaction.
 
 ### GET `portfolio-reports/secure/v4/transactions` — trade transactions
 
@@ -752,6 +793,9 @@ Auth: query params. Same `DD/MM/YYYY` date convention as `accountoverview`.
 **Use:** executed trades and other account transactions from the "Orders &
 trades" page. The response's `data` field may be an object keyed by numeric
 strings or a list of transaction objects; the library accepts either shape.
+In the compared account-history sample, every transaction ID matched a cash
+movement describing the same operation. See the cash movements section for
+the comparison results and field differences to account for when joining.
 
 ### GET `pa/secure/v3/ca/{intAccount}` — personal account data
 
@@ -847,7 +891,7 @@ object, e.g. `{"EUR": 540.82, "USD": 0, ...}`), `pendingSettlement`,
 with `size != 0`) as `Position` objects; `include_closed=True` also returns
 the flat rows.
 
-### GET `productsearch/secure/v1/products/info` — product metadata (name, ticker, ISIN)
+### GET `productsearch/secure/v1/products/info` — product metadata (name, ticker, ISIN, exchange)
 
 The positions endpoint only carries each product's numeric `id`. This
 endpoint resolves one or more ids to their human-readable metadata. The web
@@ -910,16 +954,158 @@ object; the fields the library models are:
 | `productTypeId` | number | Degiro product type id |
 | `contractSize` | number | contract size (1 for most stocks/ETFs) |
 | `active` | boolean | whether the product is currently active |
+| `exchangeId` | string | Degiro exchange/market identifier, when present |
 
 The response also carries many trading-detail fields (`tradable`,
-`exchangeId`, `closePrice`, `orderTimeTypes`, `buyOrderTypes`, ...) that the
-library does not model. Ids the service does not know are simply **absent**
-from `data`.
+`closePrice`, `orderTimeTypes`, `buyOrderTypes`, ...) that the library does
+not model. Ids the service does not know are simply **absent** from `data`.
 
 **Use:** `DegiroClient.get_product_info([id, ...])` returns
 `{id: ProductInfo}` (batched in 500s). `DegiroClient.get_positions(
 with_product_info=True)` resolves every position's product and attaches it to
 `Position.product`.
+
+---
+
+### GET `productsearch/secure/v2/lookup` — product search by ISIN / symbol / name
+
+The endpoint behind the trader web app's quick-search box. Searching an ISIN
+(e.g. `FR0000120073` = Air Liquide) returns **every exchange listing** of the
+matching instrument(s), each with its Degiro `exchangeId`.
+
+**Request**
+
+```
+GET https://trader.degiro.nl/productsearch/secure/v2/lookup
+    ?crypto=1
+    &offset=0
+    &limit=10
+    &searchText={ISIN|symbol|name}
+    &intAccount={intAccount}
+    &sessionId={sessionId}
+```
+
+* **Auth:** session cookies + `intAccount` and `sessionId` query params
+  (same style as `products/info`).
+* **`searchText`** accepts a full or partial ISIN, a ticker symbol, or a
+  company name. The web app fires the request on typing (debounced); no
+  submit needed.
+* **`exchangeId` is ignored** by the server (verified: passing 710, 196, 194
+  or 999 returns identical results) — do not use it to filter.
+* The SPA caches/debounces: re-typing the same query does not re-fire the
+  request in the browser; replaying the URL directly always works.
+
+**Response** — `200 OK`
+
+```json
+{
+  "products": [
+    [
+      {
+        "id": 65005,
+        "isin": "FR0000120073",
+        "name": "Air Liquide",
+        "symbol": "AI",
+        "currency": "EUR",
+        "exchangeId": 710,
+        "productType": "STOCK",
+        "productTypeId": 1,
+        "category": "A",
+        "primaryListing": 2,
+        "vwdModuleId": 1,
+        "vwdId": "360017018",
+        "vwdIdentifierType": "issueid",
+        "feedQuality": null,
+        "closePrice": 184.84,
+        "closePriceDate": "2026-12-11",
+        "contractSize": 1.0,
+        "tradable": true,
+        "active": true,
+        "isShortable": true,
+        "buyOrderTypes": ["LIMIT", "MARKET", "STOPLOSS", "STOPLIMIT"],
+        "sellOrderTypes": ["LIMIT", "MARKET", "STOPLOSS", "STOPLIMIT"],
+        "orderTimeTypes": ["DAY", "GTC"]
+      },
+      { "id": 19747967, "symbol": "AIL", "exchangeId": 196, "vwdModuleId": 34, "vwdId": "FR0000120073.TRADE,E", "vwdIdentifierType": "vwdkey", "...": "..." },
+      { "id": 884258, "symbol": "AIL", "exchangeId": 194, "vwdModuleId": 25, "feedQuality": "D15", "...": "..." }
+    ]
+  ]
+}
+```
+
+`products` is an **array of arrays**: each inner array groups all exchange
+listings of one instrument. For `FR0000120073` the three listings are:
+
+| exchangeId | product id | symbol | currency | vwdModuleId | vwdId | Exchange (via dictionary) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 710 | 65005 | AI | EUR | 1 | `360017018` (issueid) | Euronext Paris |
+| 196 | 19747967 | AIL | EUR | 34 | `FR0000120073.TRADE,E` (vwdkey) | Tradegate AG |
+| 194 | 884258 | AIL | EUR | 25 | — | Xetra |
+
+Notable fields per listing: `id` (product id, usable with
+`products/info` and the product page `#/products/{id}/overview`), `isin`,
+`name`, `symbol`, `currency`, `exchangeId`, `productType`/`productTypeId`,
+`category`, `primaryListing`, `vwdId` + `vwdIdentifierType` + `vwdModuleId`
+(the identifiers needed for downstream quote/order calls), `feedQuality`,
+`closePrice`/`closePriceDate`, `tradable`, order types.
+
+**Use:** resolve an ISIN to all its Degiro-tradable listings and exchange
+ids; combine with the dictionary endpoint below to get exchange names.
+
+---
+
+### GET `productsearch/secure/v1/config/dictionary` — reference data (exchange names, product types, countries)
+
+The single reference-data source of the trader app. Discovered by reading the
+web app's JS: the venue-switcher resolves an exchange name via
+`config.dictionaryUrl` (returned by `login/secure/config`), which points to
+this endpoint. The app caches it client-side for 60 minutes.
+
+**Request**
+
+```
+GET https://trader.degiro.nl/productsearch/secure/v1/config/dictionary
+```
+
+* **Auth:** session cookies only — no `intAccount`/`sessionId` params needed.
+* Note: `productsearch/secure/v2/exchanges` does **not** exist (404); the
+  dictionary is the only exchange-list source.
+
+**Response** — `200 OK`, a large JSON object. Top-level keys include:
+`exchanges`, `bondExchanges`, `futureExchanges`, `optionExchanges`,
+`cfdExchanges`, `combinationExchanges`, `openingHours`, `indices`,
+`stockCountries`, `eurexCountries`, `regions`, `countries`, `companyCountries`,
+`productTypes`, `coreSelectionExchangeIds`, `tcbr`, plus per-product-type
+sort columns, fee types, aggregate types, ETF regions/administrators/
+allocations/issuers, etc.
+
+The `exchanges` array (112 entries at time of writing) is the
+**exchangeId → name mapping**:
+
+```json
+{
+  "exchanges": [
+    { "id": 710, "name": "Euronext Paris", "code": "XPAR", "micCode": "XPAR", "hiqAbbr": "EPA", "city": "Paris", "country": "FR" },
+    { "id": 196, "name": "Tradegate AG",   "code": "XGAT", "micCode": "XGAT", "hiqAbbr": "TDG", "city": "Frankfurt", "country": "DE" },
+    { "id": 194, "name": "Xetra",          "code": "XETR", "micCode": "XETR", "hiqAbbr": "XET", "city": "Frankfurt", "country": "DE" },
+    { "id": 195, "name": "Boerse Frankfurt", "code": "XFRA", "micCode": "XFRA", "hiqAbbr": "FRA", "city": "Frankfurt", "country": "DE" },
+    { "id": 185, "name": "Eurex",          "code": "XEUR", "micCode": "XEUR", "hiqAbbr": "ERX", "city": "Frankfurt", "country": "DE" }
+  ]
+}
+```
+
+| field | meaning |
+| --- | --- |
+| `id` | Degiro exchange id (matches `exchangeId` in lookup/positions) |
+| `name` | display name, e.g. `"Euronext Paris"` |
+| `code` / `micCode` | MIC code (e.g. `XPAR`) — useful for order routing |
+| `hiqAbbr` | Degiro HIQ abbreviation (e.g. `EPA`) |
+| `city`, `country` | venue location |
+
+**Use:** build a `{exchangeId: exchange}` map once per session and join it
+with lookup results / positions to label exchanges by name, MIC, and
+country. `DegiroClient.get_exchanges()` wraps this endpoint and returns the
+map directly (`{exchangeId: Exchange}` with `name`, `mic_code`, `country`).
 
 ---
 
@@ -978,6 +1164,8 @@ raw payload.
 | `accountInfo` | `trading/secure/v5/account/info/{intAccount}` | Base currency, margin type, FX rates (GET, **path jsessionid**) |
 | `positionsUpdate` | `trading/secure/v5/update/{intAccount}` | Current positions + cash aggregates (GET, **path jsessionid**, revision params) |
 | `productInfo` | `productsearch/secure/v1/products/info` | Product name/ticker/ISIN by id (GET, query auth, `productIds` comma list, batched 500) |
+| `productLookup` | `productsearch/secure/v2/lookup` | Search products by ISIN/symbol/name → all exchange listings (GET, query auth; `exchangeId` param ignored) |
+| `dictionary` | `productsearch/secure/v1/config/dictionary` | Reference data: exchange id→name/MIC map, product types, countries (GET, cookies only, cache 60 min) |
 | `portfolioValue` | `portfolio-metrics/secure/api/v1/portfolio/value` | Total account value time series (GET, query auth) |
 | `portfolioAvailability` | `portfolio-metrics/secure/api/v1/portfolio/availability` | Available value periods (GET, query auth) |
 | `accountOverview` | `portfolio-reports/secure/v6/accountoverview` | Cash movements → current cash (GET, query auth, `DD/MM/YYYY` dates) |

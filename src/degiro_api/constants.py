@@ -24,6 +24,7 @@ PORTFOLIO_ENDPOINTS = {
     "accountOverview": "v6/accountoverview",
     "transactions": "v4/transactions",
     "productInfo": "v1/products/info",
+    "dictionary": "v1/config/dictionary",
 }
 
 ENDPOINTS = {
