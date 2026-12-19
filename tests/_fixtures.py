@@ -24,6 +24,7 @@ from degiro_api.models import (
     AccountInfo,
     CashMovement,
     CashOverview,
+    Exchange,
     PortfolioValuePoint,
     Position,
     ProductInfo,
@@ -136,6 +137,7 @@ def _product(id: str, name: str, isin: str, symbol: str, currency: str) -> dict:
         "productTypeId": 1,
         "contractSize": 1,
         "active": True,
+        "exchangeId": "XNAS",
     }
 
 
@@ -144,6 +146,29 @@ PRODUCT_INFO_PAYLOAD = {
         "1140761": _product("1140761", "FormFactor Inc", "US3463751087", "FORM", "USD"),
         "4629": _product("4629", "thyssenkrupp AG", "DE0007500001", "TKA", "EUR"),
     }
+}
+
+DICTIONARY_PAYLOAD = {
+    "exchanges": [
+        {
+            "id": 710,
+            "name": "Euronext Paris",
+            "code": "XPAR",
+            "micCode": "XPAR",
+            "hiqAbbr": "EPA",
+            "city": "Paris",
+            "country": "FR",
+        },
+        {
+            "id": 194,
+            "name": "Xetra",
+            "code": "XETR",
+            "micCode": "XETR",
+            "hiqAbbr": "XET",
+            "city": "Frankfurt",
+            "country": "DE",
+        },
+    ]
 }
 
 CASH_MOVEMENTS_PAYLOAD = {

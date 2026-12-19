@@ -18,6 +18,12 @@ human navigating the site.
 - **Login** with username and password (async).
 - **Authenticated calls** to the secure endpoints (portfolio, news, …) using
   the `intAccount` / `sessionId` session parameters.
+- **Transactions and cash movements**: download the transaction ledger and
+  the cash ledger, with classification of cash movements (dividends, dividend
+  tax withholding, cash-in/cash-out, currency conversions) based on
+  multilingual transaction labels.
+- **Exchange dictionary**: resolve market/exchange identifiers to human-readable
+  names via `get_exchanges()`.
 - Structured exceptions for the common failure modes (bad credentials,
   captcha required, account blocked, session expired).
 - Optional device tokens (`userTokens`) to keep a device recognised across
@@ -26,7 +32,7 @@ human navigating the site.
 ## Capabilities
 
 The client advertises its supported features through the
-[`connectors_contract`](../../connectors-contract) `Capabilities`
+[`connectors_contract`](../connector) `Capabilities`
 descriptor, so generic
 connector consumers can check what is available before calling an
 operation:

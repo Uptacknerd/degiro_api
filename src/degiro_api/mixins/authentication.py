@@ -34,6 +34,7 @@ class AuthenticationMixin:
         *,
         person_id: str | None = None,
         save_device: bool = False,
+        solution: str | None = None,
     ) -> LoginResult:
         """Log in with a username and password.
 
@@ -72,6 +73,8 @@ class AuthenticationMixin:
             "queryParams": {},
             "deviceId": self.device_id,
         }
+        if solution:
+            body["solution"] = solution
         if person_id:
             body["personId"] = person_id
         if save_device:
