@@ -19,6 +19,12 @@ logger = logging.getLogger("degiro_api")
 class RequestMixin:
     """Provide shared HTTP transport behavior to client endpoint mixins."""
 
+    # Transient network failures are retried with a short backoff. Degiro's
+    # endpoints occasionally drop connections or stall; a single blip must
+    # not fail a whole synchronization.
+    _retry_attempts: int = 2
+    _retry_delays: tuple[float, ...] = (1.0, 3.0)
+
     async def close(self) -> None:
         """Close the underlying HTTP client."""
         await self._client.aclose()
@@ -85,19 +91,45 @@ class RequestMixin:
             headers["Content-Type"] = "application/json;charset=UTF-8"
 
         logger.debug("degiro %s %s params=%s", method, url, params)
-        response = await self._client.request(
-            method,
-            url,
-            json=(
-                body
-                if body is not None
-                else ({} if method in ("POST", "PUT") else None)
-            ),
-            params=params,
-            headers=headers,
-        )
-        logger.debug("degiro %s %s -> %s", method, url, response.status_code)
-        return response
+        return await self._request_with_retry(method, url, body=body, params=params, headers=headers)
+
+    async def _request_with_retry(
+        self,
+        method: str,
+        url: str,
+        *,
+        body: dict[str, Any] | None,
+        params: dict[str, Any] | None,
+        headers: dict[str, str],
+    ) -> httpx.Response:
+        """Send the request, retrying transient network failures.
+
+        Only transport-level errors (timeouts, connection drops) are retried;
+        HTTP error responses are returned as-is for the caller to handle.
+        """
+        payload = body if body is not None else ({} if method in ("POST", "PUT") else None)
+        attempts = self._retry_attempts + 1
+        for attempt in range(attempts):
+            try:
+                response = await self._client.request(
+                    method,
+                    url,
+                    json=payload,
+                    params=params,
+                    headers=headers,
+                )
+                logger.debug("degiro %s %s -> %s", method, url, response.status_code)
+                return response
+            except httpx.TransportError as exc:
+                if attempt >= attempts - 1:
+                    raise
+                delay = self._retry_delays[attempt] if attempt < len(self._retry_delays) else self._retry_delays[-1]
+                logger.warning(
+                    "degiro %s %s failed (%s); retrying in %.1fs (attempt %d/%d)",
+                    method, url, type(exc).__name__, delay, attempt + 1, attempts,
+                )
+                await asyncio.sleep(delay)
+        raise DegiroError("unreachable")  # pragma: no cover
 
     @staticmethod
     def _parse_json(response: httpx.Response) -> dict[str, Any]:
