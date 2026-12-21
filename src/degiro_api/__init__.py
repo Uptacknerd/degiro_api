@@ -14,7 +14,7 @@ Typical usage::
     async def main():
         async with DegiroClient() as client:
             session = await client.login("username", "password")
-            print(session.int_account, session.session_id)
+            print(session.int_account)
 
     asyncio.run(main())
 """

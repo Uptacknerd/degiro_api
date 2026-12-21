@@ -83,3 +83,51 @@ class TestTransientNetworkRetry:
         with pytest.raises(SessionExpiredError):
             await client.get("v5/account/info/1", service="tradingUrl")
         assert attempts["count"] == 1
+
+
+class TestSecretRedactionInLogs:
+    """Session tokens must never appear in log output.
+
+    The project security policy requires credentials and session tokens to
+    stay out of logs; the request mixin logs URLs and query params at DEBUG
+    level, so ``sessionId`` (query auth) and ``;jsessionid=`` (path auth)
+    must be redacted.
+    """
+
+    SESSION_ID = "7840D022570D6C090D9E2A7BD0FA2E33.prod_dcv_ch59_3"
+
+    async def test_session_id_not_logged_with_query_auth(
+        self, mock_degiro, caplog
+    ):
+        import logging
+
+        client = mock_degiro(lambda r: json_response({})).client()
+        with caplog.at_level(logging.DEBUG, logger="degiro_api"):
+            await client.get("v5/account/info/1", service="tradingUrl")
+        assert self.SESSION_ID not in caplog.text
+        assert "'sessionId': '***'" in caplog.text
+
+    async def test_session_id_not_logged_with_path_auth(
+        self, mock_degiro, caplog
+    ):
+        import logging
+
+        client = mock_degiro(lambda r: json_response({})).client()
+        with caplog.at_level(logging.DEBUG, logger="degiro_api"):
+            await client.get(
+                "v5/account/info/1", service="tradingUrl", auth_style="path"
+            )
+        assert self.SESSION_ID not in caplog.text
+        assert "jsessionid=***" in caplog.text
+
+    async def test_non_secret_params_still_logged(self, mock_degiro, caplog):
+        import logging
+
+        client = mock_degiro(lambda r: json_response({})).client()
+        with caplog.at_level(logging.DEBUG, logger="degiro_api"):
+            await client.get(
+                "v5/account/info/1",
+                service="tradingUrl",
+                params={"offset": 0},
+            )
+        assert "offset" in caplog.text
