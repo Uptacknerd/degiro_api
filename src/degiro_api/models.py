@@ -272,6 +272,111 @@ class Position:
         return total_pl - self.realized_product_pl - self.realized_fx_pl
 
 
+# ---------------------------------------------------------------------------
+# Open orders (trading/secure/v5/update/{intAccount}, "orders" section)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Order:
+    """A single open order from the ``orders`` section of ``v5/update``.
+
+    Parsed from one row of ``orders.value`` in the ``v5/update`` response.
+    Like position rows, the fields arrive as a list of ``{name, value}``
+    pairs (see :func:`_pairs_to_dict`); :meth:`from_dict` folds them and
+    builds the model.
+
+    The section lists the orders that are **currently open** (pending, not
+    yet executed); an order disappears once it is executed, cancelled, or
+    rejected. The row carries no exchange/venue — resolve it from
+    ``product_id`` via the productsearch service.
+
+    Attributes:
+        id: Order id (UUID) — used to cancel/modify the order.
+        date: Order placement date/time (``YYYY-MM-DDTHH:MM:SS``).
+        product_id: Product id (key into the productsearch service).
+        product: Product name (present in some captures; not guaranteed).
+        buysell: ``"B"`` (buy) or ``"S"`` (sell).
+        size: Ordered units.
+        price: Limit price in the product currency (0 for market orders).
+        stop_price: Stop price (0 when not a stop order).
+        total_order_value: ``size * price`` in the product currency.
+        order_type_id: Order type id (0=LIMIT, 1=STOP_LIMITED, 2=MARKET,
+            3=STOP_LOSS, 4=AMOUNT).
+        order_type: Human-readable order type (e.g. ``"LIMIT"``).
+        order_time_type_id: Validity id (1=DAY, 3=PERMANENT/GTC).
+        order_time_type: Human-readable validity (e.g. ``"DAY"``).
+        currency: Product currency.
+        is_modifiable: Whether the order can still be modified.
+        is_deletable: Whether the order can still be cancelled.
+        product_info: Resolved product metadata (name/ticker/ISIN) when the
+            order was enriched via the productsearch service, else ``None``.
+        raw: The raw folded field dict, kept for fields the model does not
+            expose.
+    """
+
+    id: str
+    date: str
+    product_id: int
+    product: str | None
+    buysell: str
+    size: float
+    price: float
+    stop_price: float
+    total_order_value: float
+    order_type_id: int
+    order_type: str
+    order_time_type_id: int
+    order_time_type: str
+    currency: str
+    is_modifiable: bool
+    is_deletable: bool
+    product_info: "ProductInfo | None" = None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Order":
+        """Build an :class:`Order` from a folded field dict.
+
+        The ``v5/update`` rows carry ``{name, value}`` pairs; callers fold
+        them first (see :func:`_pairs_to_dict`) and pass the resulting dict.
+        Missing or null fields fall back to defaults.
+        """
+        return cls(
+            id=str(data.get("id", "")),
+            date=str(data.get("date", "") or ""),
+            product_id=int(data.get("productId", data.get("product_id", 0)) or 0),
+            product=(
+                str(data["product"]) if data.get("product") is not None else None
+            ),
+            buysell=str(data.get("buysell", "")),
+            size=float(data.get("size", 0) or 0),
+            price=float(data.get("price", 0) or 0),
+            stop_price=float(data.get("stopPrice", data.get("stop_price", 0)) or 0),
+            total_order_value=float(
+                data.get("totalOrderValue", data.get("total_order_value", 0)) or 0
+            ),
+            order_type_id=int(
+                data.get("orderTypeId", data.get("order_type_id", 0)) or 0
+            ),
+            order_type=str(
+                data.get("orderType", data.get("order_type", "")) or ""
+            ),
+            order_time_type_id=int(
+                data.get("orderTimeTypeId", data.get("order_time_type_id", 0)) or 0
+            ),
+            order_time_type=str(
+                data.get("orderTimeType", data.get("order_time_type", "")) or ""
+            ),
+            currency=str(data.get("currency", "") or ""),
+            is_modifiable=bool(
+                data.get("isModifiable", data.get("is_modifiable", False))
+            ),
+            is_deletable=bool(data.get("isDeletable", data.get("is_deletable", False))),
+            raw=data,
+        )
+
+
 @dataclass
 class ProductInfo:
     """Metadata for a single product, from the productsearch service.

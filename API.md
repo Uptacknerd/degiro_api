@@ -891,6 +891,116 @@ object, e.g. `{"EUR": 540.82, "USD": 0, ...}`), `pendingSettlement`,
 with `size != 0`) as `Position` objects; `include_closed=True` also returns
 the flat rows.
 
+### GET `trading/secure/v5/update/{intAccount}` — open orders (the `orders` section)
+
+Full URL: `https://trader.degiro.nl/trading/secure/v5/update/11018948;jsessionid=DF76BB...?orders=0`
+Auth: **path jsessionid** — same endpoint and auth style as the positions
+endpoint above (the query-param form returns 401 on the trading service).
+
+**There is no dedicated orders endpoint.** Both open-source clients that read
+open orders reuse the `v5/update` endpoint and request only the `orders`
+section revision (`orders=0` = full snapshot):
+
+- `icastillejogomez/degiro-api` (`getOrdersRequest`): builds
+  `{tradingUrl}v5/update/{intAccount};jsessionid={sessionId}?orders=0&transactions=0`
+  and reads `res.orders.value`.
+- `OhMajesticLama/degiroasync` (`webapi.get_orders`): calls the same URL with
+  `params={'orders': 0}`; its `URLs.get_orders_url()` is literally
+  `get_portfolio_url()` ("the same endpoint and url as portfolio").
+
+No source evidences a `trading/secure/v5/orders/{intAccount}` path; treat it
+as nonexistent until captured traffic proves otherwise.
+
+**Use:** the `orders` section lists the orders that are **currently open**
+(pending, not yet executed). An order disappears from this section once it is
+executed, cancelled, or rejected — executed orders then appear in the
+`transactions` section and in `portfolio-reports/secure/v4/order-history`.
+So "open orders" == the rows present in this section; there is no per-row
+status filter needed. (The historical endpoint carries a `status` field with
+values `CONFIRMED` / `REJECTED` / `PENDING`, but that is the reports service,
+not this section.)
+
+**Response:** the same four-section envelope as the positions endpoint; only
+`orders` is populated when the other revisions are omitted:
+
+```json
+{
+  "orders": {
+    "lastUpdated": 1652364513000,
+    "name": "orders",
+    "value": [
+      {
+        "id": "52401b7d-00ed-4aed-979d-a2476e331b26",
+        "isAdded": true,
+        "name": "order",
+        "value": [
+          {"isAdded": true, "name": "id", "value": "52401b7d-00ed-4aed-979d-a2476e331b26"},
+          {"isAdded": true, "name": "productId", "value": 255931},
+          {"isAdded": true, "name": "buysell", "value": "B"},
+          {"isAdded": true, "name": "size", "value": 100.0},
+          {"isAdded": true, "name": "price", "value": 24.7}
+        ]
+      }
+    ],
+    "isAdded": true
+  }
+}
+```
+
+Each order row uses the **same `{name, value}` pair encoding as position
+rows** (fold the pairs into a dict; skip entries without a `value`). The row
+`name` is `"order"` (degiroasync filters `name == "order"`; the icastillejogomez
+client folds every entry of the row regardless of name).
+
+**Order row fields** (observed live response captured in degiroasync's
+docstring, 2022; field set corroborated by icastillejogomez's `OrderType`):
+
+| field | type | meaning |
+| --- | --- | --- |
+| `id` | string | order id (UUID) — used to cancel/modify the order |
+| `date` | string | order placement date/time, `YYYY-MM-DDTHH:MM:SS` |
+| `productId` | number | product id (key into `productsearch/.../products/info`) |
+| `product` | string | product name (present in the captured response; not guaranteed) |
+| `buysell` | string | `"B"` (buy) or `"S"` (sell) |
+| `size` | number | ordered units |
+| `quantity` | number | units (same as `size` in the capture) |
+| `price` | number | limit price in the product currency (0 for market orders) |
+| `stopPrice` | number | stop price (0 when not a stop order) |
+| `totalOrderValue` | number | `size * price` in the product currency |
+| `orderTypeId` | number | order type: `0`=LIMIT, `1`=STOP_LIMITED, `2`=MARKET, `3`=STOP_LOSS, `4`=AMOUNT (funds) |
+| `orderType` | string | human-readable order type, e.g. `"LIMIT"` |
+| `orderTimeTypeId` | number | validity: `1`=DAY, `3`=PERMANENT (GTC) |
+| `orderTimeType` | string | human-readable validity, e.g. `"DAY"` |
+| `contractType` | number | contract type id (1 = stock in the capture) |
+| `contractSize` | number | contract size / lot size |
+| `currency` | string | product currency |
+| `isModifiable` | boolean | whether the order can still be modified |
+| `isDeletable` | boolean | whether the order can still be cancelled |
+
+The **exchange/venue is not carried by the order row** — resolve it from the
+`productId` via `productsearch/secure/v1/products/info` (same lookup as for
+positions).
+
+**Related (not open orders):** `portfolio-reports/secure/v4/order-history`
+(query auth, `fromDate`/`toDate` as `DD/MM/YYYY`) returns the *historical*
+order log with `status` (`CONFIRMED`/`REJECTED`/`PENDING`), `active`,
+`currentTradedSize`/`totalTradedSize`, `type` (`CREATE`, ...) and `last`
+(last-update timestamp). Use it for order history, not for the open-order
+list.
+
+**Sources:**
+- https://github.com/icastillejogomez/degiro-api (`dist/api/getOrdersRequest.js`,
+  `dist/enums/DeGiroEnums.js`, `src/types/OrderType.ts`)
+- https://github.com/OhMajesticLama/degiroasync (`degiroasync/webapi/orders.py`
+  — captured example response; `degiroasync/core/core.py` — `get_orders_url`
+  reuses the update URL; `degiroasync/core/constants.py` — order type/time
+  enums)
+
+Both sources agree on the endpoint, the path auth, and the row encoding; the
+degiroasync capture is the better-evidenced source for the field list (it is
+a real response), while icastillejogomez corroborates the request shape and
+the `OrderType` field set.
+
 ### GET `productsearch/secure/v1/products/info` — product metadata (name, ticker, ISIN, exchange)
 
 The positions endpoint only carries each product's numeric `id`. This
@@ -1162,7 +1272,7 @@ raw payload.
 | `userConfig` | `pa/secure/client` | Resolve account identifiers after login (no portfolio-list endpoint exists; see [Portfolio / account list](#portfolio--account-list)) |
 | `config` | `login/secure/config` | Service base URLs + session ids (GET, query auth) |
 | `accountInfo` | `trading/secure/v5/account/info/{intAccount}` | Base currency, margin type, FX rates (GET, **path jsessionid**) |
-| `positionsUpdate` | `trading/secure/v5/update/{intAccount}` | Current positions + cash aggregates (GET, **path jsessionid**, revision params) |
+| `positionsUpdate` | `trading/secure/v5/update/{intAccount}` | Current positions, cash aggregates and **open orders** (`orders` section) (GET, **path jsessionid**, revision params) |
 | `productInfo` | `productsearch/secure/v1/products/info` | Product name/ticker/ISIN by id (GET, query auth, `productIds` comma list, batched 500) |
 | `productLookup` | `productsearch/secure/v2/lookup` | Search products by ISIN/symbol/name → all exchange listings (GET, query auth; `exchangeId` param ignored) |
 | `dictionary` | `productsearch/secure/v1/config/dictionary` | Reference data: exchange id→name/MIC map, product types, countries (GET, cookies only, cache 60 min) |
