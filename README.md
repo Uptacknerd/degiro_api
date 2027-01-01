@@ -71,7 +71,7 @@ degiro_api/
 pip install -e .
 ```
 
-Requires Python 3.10+ and `httpx`. The API client does not persist sessions
+Requires Python 3.11+ and `httpx`. The API client does not persist sessions
 or credentials; applications that need persistence are responsible for
 storing returned `Session` objects securely.
 
