@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from typing import Any
 
 import httpx
@@ -14,6 +15,25 @@ from degiro_api.exceptions import DegiroError, SessionExpiredError
 from degiro_api.models import Session
 
 logger = logging.getLogger("degiro_api")
+
+# Session tokens must never reach the logs (project security policy).
+_SECRET_PARAM_RE = re.compile(r"(sessionId=)[^&;]+", re.IGNORECASE)
+_JSESSIONID_RE = re.compile(r";jsessionid=[^;/]*", re.IGNORECASE)
+
+
+def _redact(url: str) -> str:
+    """Strip session tokens from a URL before logging it."""
+    return _JSESSIONID_RE.sub(";jsessionid=***", _SECRET_PARAM_RE.sub(r"\1***", url))
+
+
+def _redact_params(params: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Mask session tokens in query parameters before logging them."""
+    if not params:
+        return params
+    return {
+        key: ("***" if key.lower() == "sessionid" else value)
+        for key, value in params.items()
+    }
 
 
 class RequestMixin:
@@ -90,7 +110,7 @@ class RequestMixin:
         if body is not None or method in ("POST", "PUT"):
             headers["Content-Type"] = "application/json;charset=UTF-8"
 
-        logger.debug("degiro %s %s params=%s", method, url, params)
+        logger.debug("degiro %s %s params=%s", method, _redact(url), _redact_params(params))
         return await self._request_with_retry(method, url, body=body, params=params, headers=headers)
 
     async def _request_with_retry(
@@ -118,7 +138,7 @@ class RequestMixin:
                     params=params,
                     headers=headers,
                 )
-                logger.debug("degiro %s %s -> %s", method, url, response.status_code)
+                logger.debug("degiro %s %s -> %s", method, _redact(url), response.status_code)
                 return response
             except httpx.TransportError as exc:
                 if attempt >= attempts - 1:
@@ -126,7 +146,7 @@ class RequestMixin:
                 delay = self._retry_delays[attempt] if attempt < len(self._retry_delays) else self._retry_delays[-1]
                 logger.warning(
                     "degiro %s %s failed (%s); retrying in %.1fs (attempt %d/%d)",
-                    method, url, type(exc).__name__, delay, attempt + 1, attempts,
+                    method, _redact(url), type(exc).__name__, delay, attempt + 1, attempts,
                 )
                 await asyncio.sleep(delay)
         raise DegiroError("unreachable")  # pragma: no cover

@@ -113,6 +113,16 @@ application-restored sessions through `DegiroClient.set_session`.
 - [x] Added reverse account-FX conversion for portfolio amounts displayed in
   product market currency.
 
+### Open orders (`get_open_orders`)
+
+- [x] `DegiroClient.get_open_orders()` reads the `orders` section of
+  `GET trading/secure/v5/update/{intAccount}` (`orders=0`, path jsessionid
+  auth) and returns `Order` objects; contract verified from open-source
+  clients and documented in `API.md` ("open orders (the `orders` section)").
+  Rows use the same `{name, value}` pair encoding as positions;
+  `with_product_info=True` batch-resolves product metadata. Not yet
+  exercised against the live service.
+
 ## In progress
 
 - None.

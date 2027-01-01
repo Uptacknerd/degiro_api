@@ -31,6 +31,7 @@ from degiro_api.mixins import (
     AccountMixin,
     AuthenticationMixin,
     CashMixin,
+    OrdersMixin,
     PortfolioMixin,
     RequestMixin,
     TransactionsMixin,
@@ -43,6 +44,7 @@ class DegiroClient(
     AuthenticationMixin,
     AccountMixin,
     PortfolioMixin,
+    OrdersMixin,
     CashMixin,
     TransactionsMixin,
 ):
