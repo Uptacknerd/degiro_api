@@ -14,13 +14,27 @@ Typical usage::
     async def main():
         async with DegiroClient() as client:
             session = await client.login("username", "password")
-            print(session.int_account, session.session_id)
+            print(session.int_account)
 
     asyncio.run(main())
 """
 
 from degiro_api.cash_classification import CashMovementKind, classify_cash_movement
 from degiro_api.client import DegiroClient
+from degiro_api.exceptions import (
+    AccountBlockedError,
+    BadCredentialsError,
+    CaptchaRequiredError,
+    DegiroError,
+    InAppTotpDeclinedError,
+    InAppTotpInvalidError,
+    InAppTotpRequiredError,
+    LoginError,
+    SessionExpiredError,
+    SmsRequiredError,
+    TotpRequiredError,
+    TwoFactorRequiredError,
+)
 from degiro_api.models import (
     AccountInfo,
     CashBalance,
@@ -29,54 +43,42 @@ from degiro_api.models import (
     CashOverview,
     Exchange,
     LoginResult,
+    Order,
     PortfolioValuePoint,
     Position,
     ProductInfo,
     Session,
 )
-from degiro_api.exceptions import (
-    DegiroError,
-    LoginError,
-    BadCredentialsError,
-    CaptchaRequiredError,
-    AccountBlockedError,
-    SessionExpiredError,
-    TwoFactorRequiredError,
-    TotpRequiredError,
-    SmsRequiredError,
-    InAppTotpRequiredError,
-    InAppTotpDeclinedError,
-    InAppTotpInvalidError,
-)
 
 __version__ = "0.1.0"
 
 __all__ = [
-    "DegiroClient",
-    "CashMovementKind",
-    "classify_cash_movement",
-    "LoginResult",
-    "Session",
+    "AccountBlockedError",
     "AccountInfo",
+    "BadCredentialsError",
+    "CaptchaRequiredError",
+    "CashBalance",
+    "CashFundParticipation",
+    "CashMovement",
+    "CashMovementKind",
+    "CashOverview",
+    "DegiroClient",
+    "DegiroError",
+    "Exchange",
+    "InAppTotpDeclinedError",
+    "InAppTotpInvalidError",
+    "InAppTotpRequiredError",
+    "LoginError",
+    "LoginResult",
+    "Order",
     "PortfolioValuePoint",
     "Position",
     "ProductInfo",
-    "Exchange",
-    "CashFundParticipation",
-    "CashBalance",
-    "CashMovement",
-    "CashOverview",
-    "DegiroError",
-    "LoginError",
-    "BadCredentialsError",
-    "CaptchaRequiredError",
-    "AccountBlockedError",
+    "Session",
     "SessionExpiredError",
-    "TwoFactorRequiredError",
-    "TotpRequiredError",
     "SmsRequiredError",
-    "InAppTotpRequiredError",
-    "InAppTotpDeclinedError",
-    "InAppTotpInvalidError",
+    "TotpRequiredError",
+    "TwoFactorRequiredError",
     "__version__",
+    "classify_cash_movement",
 ]

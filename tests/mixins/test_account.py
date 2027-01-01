@@ -2,13 +2,14 @@
 
 from .._fixtures import (
     ACCOUNT_INFO_PAYLOAD,
-    AccountInfo,
     CONFIG_PAYLOAD,
+    AccountInfo,
     json_response,
     make_session,
     query_of,
     route_by_path,
 )
+
 
 class TestGetAccountInfo:
     async def test_uses_jsessionid_path_form(self, mock_degiro):
@@ -33,7 +34,7 @@ class TestGetAccountInfo:
 
 class TestGetConfig:
     async def test_updates_service_urls(self, mock_degiro):
-        mock = mock_degiro(lambda r: json_response(CONFIG_PAYLOAD))
+        mock = mock_degiro(lambda _r: json_response(CONFIG_PAYLOAD))
         client = mock.client()
         data = await client.get_config()
         assert data["clientId"] == 1240222
@@ -48,7 +49,7 @@ class TestGetConfig:
 
     async def test_ignores_unknown_keys(self, mock_degiro):
         payload = dict(CONFIG_PAYLOAD, someNewUrl="https://x/")
-        mock = mock_degiro(lambda r: json_response(payload))
+        mock = mock_degiro(lambda _r: json_response(payload))
         client = mock.client()
         await client.get_config()
         assert "someNewUrl" not in client.service_urls

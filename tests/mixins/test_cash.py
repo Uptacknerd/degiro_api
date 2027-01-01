@@ -12,6 +12,7 @@ from .._fixtures import (
     route_by_path,
 )
 
+
 class TestGetCashMovements:
     async def test_parses_movements_and_formats_dates(self, mock_degiro):
         mock = mock_degiro(

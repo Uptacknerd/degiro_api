@@ -1,11 +1,14 @@
 """Tests for the client mixin/client behavior."""
 
+from dataclasses import FrozenInstanceError
+
 import pytest
 
 from ._fixtures import (
     DegiroClient,
     make_session,
 )
+
 
 class TestSetSession:
     async def test_activates_session_and_device_credentials(self):
@@ -54,5 +57,5 @@ class TestCapabilities:
     def test_capabilities_frozen(self):
         client = DegiroClient()
         caps = client.capabilities
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             caps.cash = False  # type: ignore[misc]

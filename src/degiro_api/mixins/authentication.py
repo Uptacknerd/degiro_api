@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-from degiro_api.constants import ENDPOINTS, _BLOCKED_STATUSES
+from degiro_api.constants import _BLOCKED_STATUSES, ENDPOINTS
 from degiro_api.exceptions import (
     AccountBlockedError,
     BadCredentialsError,
@@ -475,13 +475,13 @@ class AuthenticationMixin:
         status_text = data.get("statusText")
         remaining = data.get("remainingAttempts")
         failures = data.get("loginFailures")
-        base = dict(
-            status=response.status_code,
-            status_text=status_text,
-            remaining_attempts=remaining,
-            login_failures=failures,
-            payload=data,
-        )
+        base = {
+            "status": response.status_code,
+            "status_text": status_text,
+            "remaining_attempts": remaining,
+            "login_failures": failures,
+            "payload": data,
+        }
         if data.get("captchaRequired") or status_text == "captchaRequired":
             return CaptchaRequiredError(
                 "Degiro requires a captcha (too many failed attempts).", **base

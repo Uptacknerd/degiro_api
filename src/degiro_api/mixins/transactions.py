@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 from degiro_api.constants import PORTFOLIO_ENDPOINTS
 from degiro_api.exceptions import DegiroError
-from degiro_api.models import ProductInfo, Transaction, TransactionType
+from degiro_api.models import Transaction, TransactionType
 
 
 class TransactionsMixin:

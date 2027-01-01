@@ -1,8 +1,8 @@
 """Tests for the transactions mixin/client behavior."""
 
 from .._fixtures import (
-    DegiroError,
     TRANSACTIONS_PAYLOAD,
+    DegiroError,
     Transaction,
     TransactionType,
     _tx,
@@ -12,6 +12,7 @@ from .._fixtures import (
     query_of,
     route_by_path,
 )
+
 
 class TestGetTransactions:
     async def test_parses_all_transactions(self, mock_degiro):
