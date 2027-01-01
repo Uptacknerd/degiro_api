@@ -8,9 +8,8 @@ polymorphically.
 
 from __future__ import annotations
 
-import pytest
-
 import connectors_contract
+import pytest
 from connectors_contract import exceptions as contract
 from degiro_api.exceptions import (
     AccountBlockedError,

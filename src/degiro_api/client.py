@@ -15,7 +15,10 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from typing_extensions import Self
+
 import httpx
+from connectors_contract import Capabilities, TwoFactorMethod
 
 from degiro_api.constants import (
     DEFAULT_SERVICE_URLS,
@@ -25,8 +28,6 @@ from degiro_api.constants import (
     PORTFOLIO_ENDPOINTS,
     TRADING_URL,
 )
-from connectors_contract import Capabilities, TwoFactorMethod
-
 from degiro_api.mixins import (
     AccountMixin,
     AuthenticationMixin,
@@ -129,7 +130,7 @@ class DegiroClient(
             currency_decimal_places=2,
         )
 
-    async def __aenter__(self) -> "DegiroClient":
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *exc: object) -> None:
@@ -189,11 +190,11 @@ class DegiroClient(
 
 
 __all__ = [
-    "DegiroClient",
-    "LOGIN_URL",
-    "TRADING_URL",
     "DEFAULT_SERVICE_URLS",
-    "PORTFOLIO_ENDPOINTS",
-    "ENDPOINTS",
     "DEFAULT_USER_AGENT",
+    "ENDPOINTS",
+    "LOGIN_URL",
+    "PORTFOLIO_ENDPOINTS",
+    "TRADING_URL",
+    "DegiroClient",
 ]

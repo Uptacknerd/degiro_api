@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import enum
 import re
-from typing import Iterable
+from collections.abc import Iterable
 
 from degiro_api.models import CashMovement
 

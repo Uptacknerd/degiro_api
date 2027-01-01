@@ -1,0 +1,32 @@
+name: Code quality
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install quality tools
+        run: python -m pip install ruff radon vulture
+
+      - name: Ruff
+        run: ruff check src tests --output-format=github --exit-zero
+
+      - name: Radon complexity
+        run: radon cc src tests -s -n C
+
+      - name: Vulture dead-code scan
+        run: vulture src tests --min-confidence 80 --ignore-names code,method,trusted_device,account_id,period,from_date,to_date,kinds,timeout,wait_until,exact,role,headless,username,kwargs

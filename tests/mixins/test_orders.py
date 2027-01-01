@@ -10,14 +10,13 @@ No network access: the client is wired to an in-memory httpx MockTransport
 from __future__ import annotations
 
 from .._fixtures import (
-    DegiroError,
     PRODUCT_INFO_PAYLOAD,
+    DegiroError,
     json_response,
     pytest,
     query_of,
     route_by_path,
 )
-
 
 # ---------------------------------------------------------------------------
 # Fixtures / payloads
@@ -289,7 +288,7 @@ class TestGetOpenOrdersWithProductInfo:
 
 class TestGetOpenOrdersSession:
     async def test_requires_session(self, mock_degiro):
-        client = mock_degiro(lambda r: json_response({})).client()
+        client = mock_degiro(lambda _r: json_response({})).client()
         client.session = None
 
         with pytest.raises(DegiroError, match="Not logged in"):

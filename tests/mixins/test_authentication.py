@@ -15,6 +15,7 @@ from .._fixtures import (
     query_of,
 )
 
+
 class TestLogout:
     async def test_sends_logout_request_and_clears_active_session(self):
         session = make_session()
@@ -277,7 +278,7 @@ class TestTwoFactorLogin:
         assert settings["siteKey"] == "captcha-key"
 
     async def test_invalid_totp_code_is_rejected(self, mock_degiro):
-        client = mock_degiro(lambda r: json_response({})).client()
+        client = mock_degiro(lambda _r: json_response({})).client()
         client._pending_login = {
             "username": "tester",
             "password": "secret",

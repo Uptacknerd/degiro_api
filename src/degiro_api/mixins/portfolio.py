@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from degiro_api.constants import PORTFOLIO_ENDPOINTS
 from degiro_api.exceptions import DegiroError
-from degiro_api.models import Exchange, Portfolio, PortfolioValuePoint, Position, ProductInfo
+from degiro_api.models import (
+    Exchange,
+    Portfolio,
+    PortfolioValuePoint,
+    Position,
+    ProductInfo,
+)
 
 
 class PortfolioMixin:

@@ -2,10 +2,10 @@
 
 from .._fixtures import (
     ACCOUNT_INFO_PAYLOAD,
-    DegiroError,
     PORTFOLIO_VALUE_PAYLOAD,
     POSITIONS_PAYLOAD,
     PRODUCT_INFO_PAYLOAD,
+    DegiroError,
     PortfolioValuePoint,
     Position,
     json_response,
@@ -14,6 +14,7 @@ from .._fixtures import (
     query_of,
     route_by_path,
 )
+
 
 class TestGetPortfolios:
     async def test_returns_single_portfolio_with_session_int_account(
@@ -51,7 +52,7 @@ class TestGetPortfolios:
         assert portfolios[0].base_currency is None
 
     async def test_requires_session(self, mock_degiro):
-        client = mock_degiro(lambda r: json_response({})).client()
+        client = mock_degiro(lambda _r: json_response({})).client()
         client.session = None
 
         with pytest.raises(DegiroError, match="Not logged in"):

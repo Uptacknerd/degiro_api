@@ -9,11 +9,11 @@ from degiro_api.mixins.request import RequestMixin
 from degiro_api.mixins.transactions import TransactionsMixin
 
 __all__ = [
-    "RequestMixin",
-    "AuthenticationMixin",
     "AccountMixin",
-    "PortfolioMixin",
-    "OrdersMixin",
+    "AuthenticationMixin",
     "CashMixin",
+    "OrdersMixin",
+    "PortfolioMixin",
+    "RequestMixin",
     "TransactionsMixin",
 ]

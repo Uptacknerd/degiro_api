@@ -7,12 +7,11 @@ URL, query params and auth style.
 
 from __future__ import annotations
 
-import json
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import httpx
 import pytest
-
 from degiro_api.client import DegiroClient
 from degiro_api.models import Session
 

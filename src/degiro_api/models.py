@@ -78,7 +78,7 @@ class AccountInfo:
     raw: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "AccountInfo":
+    def from_dict(cls, data: dict[str, Any]) -> AccountInfo:
         return cls(
             client_id=int(data.get("clientId", 0)),
             base_currency=str(data.get("baseCurrency", "")),
@@ -226,10 +226,10 @@ class Position:
     realized_fx_pl: float
     today_realized_product_pl: float
     today_realized_fx_pl: float
-    product: "ProductInfo | None" = None
+    product: ProductInfo | None = None
 
     @classmethod
-    def from_row(cls, row: dict[str, Any]) -> "Position":
+    def from_row(cls, row: dict[str, Any]) -> Position:
         """Build a :class:`Position` from a raw ``positionrow`` object."""
         fields = _pairs_to_dict(row.get("value", []))
         return cls(
@@ -331,11 +331,11 @@ class Order:
     currency: str
     is_modifiable: bool
     is_deletable: bool
-    product_info: "ProductInfo | None" = None
+    product_info: ProductInfo | None = None
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "Order":
+    def from_dict(cls, data: dict[str, Any]) -> Order:
         """Build an :class:`Order` from a folded field dict.
 
         The ``v5/update`` rows carry ``{name, value}`` pairs; callers fold
@@ -411,7 +411,7 @@ class ProductInfo:
     exchange_id: str | None = None
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ProductInfo":
+    def from_dict(cls, data: dict[str, Any]) -> ProductInfo:
         """Build a :class:`ProductInfo` from a raw product object."""
         return cls(
             id=str(data.get("id", "")),
@@ -459,7 +459,7 @@ class Exchange:
     country: str
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "Exchange":
+    def from_dict(cls, data: dict[str, Any]) -> Exchange:
         """Build an :class:`Exchange` from a raw dictionary entry."""
         return cls(
             id=str(data.get("id", "")),
@@ -504,7 +504,7 @@ class CashBalance:
     cash_fund: list[CashFundParticipation] = field(default_factory=list)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "CashBalance":
+    def from_dict(cls, data: dict[str, Any]) -> CashBalance:
         fund = [
             CashFundParticipation(
                 id=int(f.get("id", 0)),
@@ -548,7 +548,7 @@ class CashMovement:
     balance: CashBalance
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "CashMovement":
+    def from_dict(cls, data: dict[str, Any]) -> CashMovement:
         change = data.get("change")
         return cls(
             id=int(data.get("id", 0)),
@@ -708,10 +708,10 @@ class Transaction:
     executing_entity_id: str = ""
     order_type_id: int = 0
     transferred: bool = False
-    product: "ProductInfo | None" = None
+    product: ProductInfo | None = None
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "Transaction":
+    def from_dict(cls, data: dict[str, Any]) -> Transaction:
         """Build a :class:`Transaction` from a raw transaction object."""
         return cls(
             id=int(data.get("id", 0)),

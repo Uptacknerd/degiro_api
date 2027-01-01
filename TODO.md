@@ -134,3 +134,11 @@ application-restored sessions through `DegiroClient.set_session`.
 
 
 
+
+
+## Quality control - 2027-01-01
+
+- [x] Remove unused imports, restore fixture re-exports, and fix the `date` redefinition.
+- [ ] Reduce priority complexity: `_login_error` (17), `Position.from_row` (14), `Order`/`Order.from_dict` (14/13), `classify_cash_movement` (12).
+- [ ] Split the large responsibilities in `src/degiro_api/models.py` (759 lines) and `src/degiro_api/mixins/authentication.py` (557 lines) if they continue to grow.
+- [x] Rename unused test callback variables; Ruff and Vulture pass locally.

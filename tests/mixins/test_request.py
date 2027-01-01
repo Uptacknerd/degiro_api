@@ -9,15 +9,16 @@ from .._fixtures import (
     pytest,
 )
 
+
 class TestAuthPlumbing:
     async def test_get_requires_session(self, mock_degiro):
-        client = mock_degiro(lambda r: json_response({})).client()
+        client = mock_degiro(lambda _r: json_response({})).client()
         client.session = None
         with pytest.raises(DegiroError, match="Not logged in"):
             await client.get("v5/account/info/1")
 
     async def test_401_raises_session_expired(self, mock_degiro):
-        client = mock_degiro(lambda r: json_response({}, 401)).client()
+        client = mock_degiro(lambda _r: json_response({}, 401)).client()
         with pytest.raises(SessionExpiredError):
             await client.get("v5/account/info/1", service="tradingUrl")
 
@@ -101,7 +102,7 @@ class TestSecretRedactionInLogs:
     ):
         import logging
 
-        client = mock_degiro(lambda r: json_response({})).client()
+        client = mock_degiro(lambda _r: json_response({})).client()
         with caplog.at_level(logging.DEBUG, logger="degiro_api"):
             await client.get("v5/account/info/1", service="tradingUrl")
         assert self.SESSION_ID not in caplog.text
@@ -112,7 +113,7 @@ class TestSecretRedactionInLogs:
     ):
         import logging
 
-        client = mock_degiro(lambda r: json_response({})).client()
+        client = mock_degiro(lambda _r: json_response({})).client()
         with caplog.at_level(logging.DEBUG, logger="degiro_api"):
             await client.get(
                 "v5/account/info/1", service="tradingUrl", auth_style="path"
@@ -123,7 +124,7 @@ class TestSecretRedactionInLogs:
     async def test_non_secret_params_still_logged(self, mock_degiro, caplog):
         import logging
 
-        client = mock_degiro(lambda r: json_response({})).client()
+        client = mock_degiro(lambda _r: json_response({})).client()
         with caplog.at_level(logging.DEBUG, logger="degiro_api"):
             await client.get(
                 "v5/account/info/1",
