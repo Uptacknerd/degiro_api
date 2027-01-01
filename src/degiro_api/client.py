@@ -13,7 +13,9 @@ The client mimics the behaviour of the official web app:
 from __future__ import annotations
 
 import uuid
-from typing import Any, Self
+from typing import Any
+
+from typing_extensions import Self
 
 import httpx
 from connectors_contract import Capabilities, TwoFactorMethod
