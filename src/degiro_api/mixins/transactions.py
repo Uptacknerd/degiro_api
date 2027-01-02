@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from degiro_api.constants import PORTFOLIO_ENDPOINTS
 from degiro_api.exceptions import DegiroError
@@ -39,7 +39,7 @@ class TransactionsMixin:
             The transactions as :class:`Transaction` objects, sorted by date
             (newest first).
         """
-        to_date = to_date or date.today()
+        to_date = to_date or datetime.now(UTC).date()
         from_date = from_date or to_date - timedelta(days=365)
         data = await self.get(
             PORTFOLIO_ENDPOINTS["transactions"],
